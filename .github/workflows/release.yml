@@ -30,7 +30,7 @@ jobs:
           ref: ${{ env.RELEASE_TAG }}
           path: source/stravia-vendor-workbuddy
 
-      - name: Validate release and resolve Platform tag
+      - name: Validate release and resolve Platform commit
         id: platform
         run: |
           set -euo pipefail
@@ -38,6 +38,7 @@ jobs:
           test "$REPOSITORY_ID" = 1389031614 || { echo '::error::Wrong repository'; exit 1; }
           python3 - <<'PY'
           import os
+          import re
           import tomllib
 
           with open('Cargo.toml', 'rb') as f:
@@ -58,14 +59,14 @@ jobs:
                   for child in value:
                       visit(child)
           visit(manifest)
-          tags = {dep.get('tag') for dep in dependencies}
-          if not dependencies or len(tags) != 1 or not all(isinstance(tag, str) and tag and not any(c.isspace() for c in tag) for tag in tags):
-              raise SystemExit('::error::StraviaPlatform dependencies must all specify the same nonempty tag')
+          revs = {dep.get('rev', '') for dep in dependencies}
+          if len(revs) != 1 or not re.fullmatch('[a-f0-9]{40}', next(iter(revs))):
+              raise SystemExit('::error::StraviaPlatform dependencies must pin the same full commit SHA')
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
-              print(f'ref={tags.pop()}', file=f)
+              print(f'ref={revs.pop()}', file=f)
           PY
 
-      - name: Checkout catalog tool from the pinned Platform tag
+      - name: Checkout catalog tool from the pinned Platform commit
         uses: actions/checkout@v4
         with:
           repository: Stravia-AI/StraviaPlatform
@@ -104,7 +105,7 @@ jobs:
         run: |
           cargo install --locked --version 0.1.13 patch-crate
           cargo patch-crate --force
-          cargo run --locked -p stravia-vendor-base --bin stravia-build-vendors
+          cargo run --locked -p stravia-devtools --no-default-features --bin stravia-build-vendors
           cargo build --locked --release -p stravia-devtools --bin stravia-tools
 
       - name: Generate and sign distribution

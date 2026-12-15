@@ -1,35 +1,27 @@
 {
   "provenance": {
-    "product_version": "5.9.3",
-    "cli_version": "2.165.0",
-    "exe_sha256": "bbf504003825e0e22dd8c401b396d79db78ec603558088565d1b2e81561704a0",
-    "entry_sha256": "8df0f1c7bc6535e5df0b626450228241d874867023adb6c9c8f7b1a882590bf4",
+    "product_version": "5.13.1",
+    "cli_version": "2.185.0",
+    "exe_sha256": "4f54927dfb6332b7d4d84a1aded617ee217ff3b60a687f8fe1aeb78b12428c79",
+    "entry_sha256": "408f5f2dcdb20dba3eb5dec7fec0e095103dcf7d869ee27be708b4db9a7bd797",
+    "desktop_product_name": "WorkBuddy",
+    "desktop_product_name_source": "desktop_fallback",
+    "region": "cn",
+    "installer": "https://download.codebuddy.cn/workbuddy/saas/win32-x64-user/WorkBuddy-win32-x64-user-5.13.1.46203104-61cd03a9.exe",
+    "installer_sha256": "81de6aa9598cd65f5f3456553d17e80184ed20d0fbd8fb247dace64d967c3131",
+    "published_at": "2026-12-10T18:11:44Z",
     "client": "WorkBuddy Windows desktop embedded CLI",
-    "mode": "--serve ACP with desktop CLIENT_INFO environment",
-    "captured_at": "2026-11-08T18:43:48.063507+00:00",
+    "mode": "--print with PTY EOF with desktop CLIENT_INFO environment",
+    "captured_at": "2026-12-15T05:07:20Z",
     "capture_script": "stravia-vendor-workbuddy/scripts/capture_official_wine.py",
-    "request_order": 4,
-    "connection_order": 4,
+    "request_order": 2,
+    "connection_order": 2,
     "operation": "POST /v2/chat/completions",
-    "selection": "Main prompt marker, 21 tools, X-Agent-Type main and X-Agent-Purpose conversation",
-    "trust": "Synthetic account, loopback-only network namespace, temporary local CA; server disables tickets to obtain a fresh main-request ClientHello",
-    "limitations": "Official binary and native desktop launch context; not a desktop GUI session or successful real upstream request. Random values, keys, tickets and private header values are not retained.",
-    "additional_captures": [
-      {
-        "product_version": "5.9.4",
-        "cli_version": "2.165.0",
-        "exe_sha256": "15880ca7859f417bf8a6a639bacd1da6b63ced83fbead710317dad38b8f6fcc8",
-        "entry_sha256": "8df0f1c7bc6535e5df0b626450228241d874867023adb6c9c8f7b1a882590bf4",
-        "desktop_product_name": "WorkBuddy",
-        "desktop_product_name_source": "desktop_fallback",
-        "region": "intl",
-        "request_order": 4,
-        "connection_order": 4,
-        "complete_clienthello_equals_primary": true,
-        "tools_count": 22,
-        "trust": "Official HTTPS Windows distribution; Authenticode signer chain, timestamp and revocation verification; official checksum absent"
-      }
-    ]
+    "selection": "Synthetic prompt with tools, X-Agent-Type main and X-Agent-Purpose conversation",
+    "status": "captured",
+    "failures": [],
+    "trust": "Verified Windows installer SHA-256; synthetic data, loopback-only network namespace, temporary local CA, tickets disabled",
+    "limitations": "Not a GUI session or upstream request. Private header values, keys, tickets and messages not retained."
   },
   "clienthello": {
     "legacy_version": 771,
@@ -233,7 +225,7 @@
       },
       {
         "name": "x-stainless-package-version",
-        "value": "6.25.0"
+        "value": "7.39.0"
       },
       {
         "name": "x-stainless-retry-count",
@@ -252,10 +244,6 @@
         "value": "<redacted>"
       },
       {
-        "name": "X-Agent-Purpose",
-        "value": "conversation"
-      },
-      {
         "name": "X-IDE-Type",
         "value": "WorkBuddy"
       },
@@ -265,7 +253,7 @@
       },
       {
         "name": "X-IDE-Version",
-        "value": "5.9.3"
+        "value": "5.13.1"
       },
       {
         "name": "X-Agent-Intent",
@@ -277,10 +265,6 @@
       },
       {
         "name": "X-Private-Data",
-        "value": "<redacted>"
-      },
-      {
-        "name": "acp-connection-id",
         "value": "<redacted>"
       },
       {
@@ -308,8 +292,20 @@
         "value": "main"
       },
       {
+        "name": "X-Agent-Core",
+        "value": "agent-cli"
+      },
+      {
+        "name": "X-Feature-Module",
+        "value": ""
+      },
+      {
         "name": "baggage",
         "value": "<redacted>"
+      },
+      {
+        "name": "X-Agent-Purpose",
+        "value": "conversation"
       },
       {
         "name": "Content-Encoding",
@@ -349,7 +345,7 @@
       },
       {
         "name": "User-Agent",
-        "value": "WorkBuddy/5.9.3 WorkBuddy/5.9.3 CLI/2.165.0"
+        "value": "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0"
       },
       {
         "name": "Authorization",
@@ -369,7 +365,7 @@
       },
       {
         "name": "Host",
-        "value": "www.workbuddy.cn"
+        "value": "<redacted>"
       },
       {
         "name": "Connection",
@@ -379,7 +375,14 @@
   },
   "body_pattern": {
     "encoding": "gzip",
+    "metadata": {
+      "extra_vars": {
+        "initiator": "user",
+        "interactionType": "prompt"
+      },
+      "cache_retention": "long"
+    },
     "tools_count": 21,
-    "bytes": 23682
+    "bytes": 25529
   }
 }

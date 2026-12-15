@@ -25,7 +25,12 @@ tasks:
     requires:
       vars: [STRAVIA_TOOLS]
     cmds:
-      - '"{{.STRAVIA_TOOLS}}" verify-egress-shape --component "{{.WASM}}" --shape plugin:workbuddy --fixture tests/fixtures/workbuddy-windows-main.json --server-name www.workbuddy.cn'
+      - |
+        set -e
+        for suffix in .json .repeat.json; do
+          "{{.STRAVIA_TOOLS}}" verify-egress-shape --component "{{.WASM}}" --shape plugin:workbuddy --fixture "tests/fixtures/workbuddy-windows-main$suffix" --server-name www.workbuddy.cn
+          "{{.STRAVIA_TOOLS}}" verify-egress-shape --component "{{.WASM}}" --shape plugin:workbuddy --fixture "tests/fixtures/workbuddy-windows-intl-main$suffix" --server-name www.workbuddy.ai
+        done
 
   verify:
     desc: 构建并执行全部验证

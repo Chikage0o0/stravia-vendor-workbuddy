@@ -10,7 +10,7 @@ mod messages {
     include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 }
 
-use stravia_runtime_contract::protocol::ir::AiRequest;
+use stravia_protocol_contract::protocol::ir::AiRequest;
 use stravia_vendor_common::common;
 use stravia_vendor_sdk::{
     ConnectionCheckResponse, ErrorKind, GuestHost, Operation, OperationInput, OperationOutput,
@@ -65,15 +65,15 @@ impl Region {
 
     pub(crate) fn version(self) -> &'static str {
         match self {
-            Self::Cn => "5.9.3",
-            Self::Intl => "5.9.4",
+            Self::Cn => "5.13.1",
+            Self::Intl => "5.12.5",
         }
     }
 
     pub(crate) fn user_agent(self) -> &'static str {
         match self {
-            Self::Cn => "WorkBuddy/5.9.3 WorkBuddy/5.9.3 CLI/2.165.0",
-            Self::Intl => "WorkBuddy/5.9.4 workbuddy-ai/5.9.4 CLI/2.165.0",
+            Self::Cn => "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0",
+            Self::Intl => "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0",
         }
     }
 }
@@ -156,16 +156,19 @@ impl VendorGuest for WorkBuddy {
             OperationInput::Discover { provider, request } => {
                 models::discover(host, &provider, region, request).map(OperationOutput::Discover)
             }
-            OperationInput::Allowance {
-                provider,
-                request: _,
-            } => allowance::execute(host, &provider, region).map(OperationOutput::Allowance),
-            OperationInput::ConfigValidation {
-                provider: _,
-                request,
-            } => Ok(OperationOutput::ConfigValidation(models::validate(
-                &request.options,
-            ))),
+            OperationInput::Allowance { provider, request } if request.reset.is_none() => {
+                allowance::execute(host, &provider, region).map(OperationOutput::Allowance)
+            }
+            OperationInput::ConfigValidation { request, .. }
+                if matches!(
+                    request.mode,
+                    stravia_vendor_sdk::ConfigValidationMode::Standard
+                ) =>
+            {
+                Ok(OperationOutput::ConfigValidation(models::validate(
+                    &request.options,
+                )))
+            }
             _ => Err(common::unsupported(operation.as_str(), VENDOR_ID, channel)),
         }
     }

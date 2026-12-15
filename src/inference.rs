@@ -9,11 +9,9 @@
 use std::borrow::Cow;
 
 use serde_json::{Value, json};
-use stravia_protocol_codec::accumulator::StreamResponseAccumulator;
-use stravia_protocol_codec::transform::{ProtocolTransform, StreamDecodeStage};
-use stravia_runtime_contract::protocol::ids::ProtocolEndpoint;
-use stravia_runtime_contract::protocol::ir::AiRequest;
+use stravia_protocol_contract::protocol::ir::AiRequest;
 use stravia_vendor_common::common;
+use stravia_vendor_sdk::codec::{self, CodecError};
 use stravia_vendor_sdk::net::{Coding, HttpResponse, Options};
 use stravia_vendor_sdk::{
     AiErrorKind, AiStreamDelta, ErrorKind, GuestHost, ModelMetadata, OperationOutput, PluginError,
@@ -145,9 +143,8 @@ pub(crate) fn execute(
             request.model = model.to_owned();
             None
         };
-        // Owned 编码消费请求；只为可能发生的免费→付费切换保留 canonical 请求。
-        let retry_request = (enabled && !paid && attempt == 0).then(|| request.clone());
-        let encoded = common::encode_inference_request(PROTOCOL, request)?;
+        let encoded = codec::encode_request(PROTOCOL, &request)
+            .map_err(CodecError::into_request_plugin_error)?;
         let mut body = encoded.body;
         let metadata = if paid {
             paid_metadata.as_ref()
@@ -173,7 +170,7 @@ pub(crate) fn execute(
         if gzip {
             headers.push(("Content-Encoding".into(), "gzip".into()));
         }
-        retain_cli_headers(&mut headers);
+        retain_cli_headers(&mut headers, region);
         // 长度由宿主在此占位；响应协商头按官方请求顺序紧随其后。
         headers.push(("Content-Length".into(), String::new()));
         headers.push((
@@ -223,7 +220,8 @@ pub(crate) fn execute(
             if !deferred_deltas.is_empty() {
                 common::emit_deltas(
                     host,
-                    &mut StreamResponseAccumulator::default(),
+                    &mut codec::open_accumulator()
+                        .map_err(CodecError::into_response_plugin_error)?,
                     &deferred_deltas,
                 )?;
             }
@@ -232,7 +230,6 @@ pub(crate) fn execute(
         if let Some(reset) = reset {
             crate::state::write_paid_window(window_key(provider, region, pair_value), reset)?;
         }
-        request = retry_request.expect("only the first free attempt may switch to a paid line");
         paid = true;
     }
     unreachable!("at most two line attempts")
@@ -366,7 +363,7 @@ fn chat_options(gzip: bool) -> Options {
 
 /// 来自官方 CLI 的默认传输头、身份拦截器、会话与 OTel 注入器。
 /// 不允许自定义透传配置扩大集合；认证值仍由插件自己的区域凭据产生。
-fn retain_cli_headers(headers: &mut Vec<(String, String)>) {
+fn retain_cli_headers(headers: &mut Vec<(String, String)>, region: Region) {
     // 保留字段顺序，身份字段只在有来源时出现。
     const ORDER: &[&str] = &[
         "Accept",
@@ -392,7 +389,10 @@ fn retain_cli_headers(headers: &mut Vec<(String, String)>) {
         "X-Conversation-Request-ID",
         "X-Root-Request-ID",
         "X-Agent-Type",
+        "X-Agent-Core",
+        "X-Feature-Module",
         "baggage",
+        "X-Agent-Purpose",
         "Content-Encoding",
         "traceparent",
         "tracestate",
@@ -402,6 +402,8 @@ fn retain_cli_headers(headers: &mut Vec<(String, String)>) {
         "X-B3-SpanId",
         "X-B3-Sampled",
         "X-Trace-ID",
+        "Authorization",
+        "X-User-Id",
         "X-Product",
         "X-Userinfo",
         "X-Domain",
@@ -425,10 +427,12 @@ fn retain_cli_headers(headers: &mut Vec<(String, String)>) {
         true
     });
     headers.sort_unstable_by_key(|(name, _)| {
-        ORDER
-            .iter()
-            .position(|canonical| name == canonical)
-            .expect("retained CLI field")
+        // 两区头序仅在 purpose 和认证头的位置分叉，重复项取国际首次、国内末次。
+        match region {
+            Region::Cn => ORDER.iter().rposition(|canonical| name == canonical),
+            Region::Intl => ORDER.iter().position(|canonical| name == canonical),
+        }
+        .expect("retained CLI field")
     });
 }
 
@@ -490,8 +494,13 @@ fn apply_cli_request_metadata(body: &mut Value) {
         .and_then(Value::as_str)
         == Some("user")
     {
-        object.insert("extra_vars".into(), json!({"initiator": "user"}));
+        object.insert(
+            "extra_vars".into(),
+            json!({"initiator": "user", "interactionType": "prompt"}),
+        );
     }
+    // 两区桌面产品网关的默认缓存策略，独立于 OpenAI prompt_cache_retention。
+    object.insert("cache_retention".into(), Value::String("long".into()));
     // 产品网关在显式 effort 下补充摘要；不能仅凭 supportsReasoning
     // 推断原版的 always-thinking 信号，因而不补造该分支。
     let has_effort = object.get("reasoning_effort").is_some_and(Value::is_string)
@@ -958,13 +967,10 @@ fn decode_unary_attempt(
             "WorkBuddy returned an incomplete completion",
         ));
     }
-    let endpoint = common::endpoint(PROTOCOL)?;
-    let complete = ProtocolTransform::global()
-        .bind(endpoint, endpoint)
-        .and_then(|pair| pair.decode_response(value))
-        .map_err(common::map_response_transform_error)?;
-    host.emit_completed(&complete)?;
-    Ok(OperationOutput::Infer(Box::new(complete)))
+    let complete = codec::decode_response_raw(PROTOCOL, &body, None)
+        .map_err(CodecError::into_response_plugin_error)?;
+    host.emit_raw_completed(&complete)?;
+    Ok(OperationOutput::InferRaw(complete))
 }
 
 fn decode_stream_attempt(
@@ -974,10 +980,10 @@ fn decode_stream_attempt(
     rate_limit: &mut Option<Value>,
     deferred_deltas: &mut Vec<AiStreamDelta>,
 ) -> Result<OperationOutput, PluginError> {
-    let endpoint = common::endpoint(PROTOCOL)?;
-    let mut interpreter = StreamInterpreter::new(endpoint)?;
+    let mut interpreter = StreamInterpreter::new()?;
     interpreter.normalizer.capture_rate_limit = eligible;
-    let mut accumulator = StreamResponseAccumulator::default();
+    let mut accumulator =
+        codec::open_accumulator().map_err(CodecError::into_response_plugin_error)?;
     let mut emitted = false;
     while let Some(chunk) = response.read_body()? {
         let deltas = interpreter.push(&chunk)?;
@@ -1027,9 +1033,11 @@ fn decode_stream_attempt(
             )
         }));
     }
-    let complete = accumulator.into_ai_response();
-    host.emit_completed(&complete)?;
-    Ok(OperationOutput::Infer(Box::new(complete)))
+    let complete = accumulator
+        .finish_raw()
+        .map_err(CodecError::into_response_plugin_error)?;
+    host.emit_raw_completed(&complete)?;
+    Ok(OperationOutput::InferRaw(complete))
 }
 
 /// SSE 规范化器 + 共享流解码器：喂任意切块的上游字节，产出 canonical 增量。
@@ -1037,15 +1045,15 @@ fn decode_stream_attempt(
 /// StreamError 由 emit_deltas 统一转失败，不计入终止。
 struct StreamInterpreter {
     normalizer: SseNormalizer,
-    decoder: StreamDecodeStage,
+    decoder: codec::StreamDecoder,
     terminated: bool,
 }
 
 impl StreamInterpreter {
-    fn new(endpoint: ProtocolEndpoint) -> Result<Self, PluginError> {
-        let decoder = ProtocolTransform::global()
-            .decode_stream(endpoint)
-            .map_err(common::map_response_transform_error)?;
+    fn new() -> Result<Self, PluginError> {
+        stravia_vendor_common::ensure_native_platform();
+        let decoder = codec::open_stream_decoder(PROTOCOL, None)
+            .map_err(CodecError::into_response_plugin_error)?;
         Ok(Self {
             normalizer: SseNormalizer::default(),
             decoder,
@@ -1058,7 +1066,7 @@ impl StreamInterpreter {
         let mut deltas = self
             .decoder
             .decode_chunk(&normalized)
-            .map_err(common::map_response_transform_error)?;
+            .map_err(CodecError::into_response_plugin_error)?;
         redact_stream_errors(&mut deltas);
         self.terminated = self.normalizer.done && self.normalizer.finished_choice;
         Ok(deltas)
@@ -1069,11 +1077,11 @@ impl StreamInterpreter {
         let mut deltas = self
             .decoder
             .decode_chunk(&normalized)
-            .map_err(common::map_response_transform_error)?;
+            .map_err(CodecError::into_response_plugin_error)?;
         deltas.extend(
             self.decoder
                 .finish()
-                .map_err(common::map_response_transform_error)?,
+                .map_err(CodecError::into_response_plugin_error)?,
         );
         redact_stream_errors(&mut deltas);
         self.terminated = self.normalizer.done && self.normalizer.finished_choice;
@@ -1324,8 +1332,7 @@ mod tests {
     use super::*;
 
     fn interpreter() -> StreamInterpreter {
-        let endpoint = common::endpoint(PROTOCOL).expect("chat endpoint registered");
-        StreamInterpreter::new(endpoint).expect("stream interpreter")
+        StreamInterpreter::new().expect("stream interpreter")
     }
 
     fn decode_all(interpreter: &mut StreamInterpreter, chunks: &[&[u8]]) -> Vec<AiStreamDelta> {

@@ -4,8 +4,8 @@
 
 ## 安装与使用
 
-1. 先升级到支持插件市场 v2、兼容 Vendor `1.0.0`、Net `1.1.0` 和 State `1.1.0`，且支持组件声明并加载插件自有 egress shape 的 Stravia 宿主。旧宿主不支持 `plugin:workbuddy`，不会回退到旧内建 shape；升级后须重新安装插件。插件通过 Git tag `v0.7.0` 依赖 `StraviaPlatform` 的 SDK crate，构建时由 Cargo 自动拉取，无需本地检出宿主；使用 Rust `1.99.1` 和 `wasm32-wasip2` target。
-2. 在供应商插件页面添加来源 `https://github.com/Chikage0o0/stravia-vendor-workbuddy`，通过独立渠道核对来源公钥的完整指纹后确认信任，再预览并安装 WorkBuddy、核对出站权限。也可从 [Releases](https://github.com/Chikage0o0/stravia-vendor-workbuddy/releases) 下载 `.wasm.zst` 本地导入；本地导入仍为 unverified，不会自动建立受信任的市场来源。当前版本为 `0.5.0`；`v0.4.0` 及更早 Release 不含新版目录与签名。
+1. 先升级到支持插件市场 v2、插件出站形状及 Vendor `1.0.0`、Net `1.1.0`、State `1.1.0`、Codec `1.0.0` 和 Platform `2.0.0` 的 Stravia 宿主，再重新安装 WorkBuddy。当前源码依赖 [StraviaPlatform dev `9666a302`](https://github.com/Stravia-AI/StraviaPlatform/commit/9666a302730c6e7d1d97c80412b0fdda9e238366)，由 Cargo 自动拉取，无需本地检出宿主；使用 Rust `1.100.1` 和 `wasm32-wasip2` target。
+2. 在供应商插件页面添加来源 `https://github.com/Chikage0o0/stravia-vendor-workbuddy`，通过独立渠道核对来源公钥的完整指纹后确认信任，再预览并安装 WorkBuddy、核对出站权限。也可从 [Releases](https://github.com/Chikage0o0/stravia-vendor-workbuddy/releases) 下载 `.wasm.zst` 本地导入；本地导入仍为 unverified，不会自动建立受信任的市场来源。当前源码版本为 `0.6.0`；`v0.4.0` 及更早 Release 不含新版目录与签名。
 3. 创建 WorkBuddy 连接，选择国内或国际 channel，在浏览器完成授权并同步模型。国内账号使用 `https://www.workbuddy.cn`，国际账号使用 `https://www.workbuddy.ai`；凭据按区域隔离，配置响应不会扩大出站权限。若连接来自 CodeBuddy CLI 改版，应改回对应 WorkBuddy 区域地址并重新授权、同步模型；不要假定 CLI 凭据可用于桌面身份。
 4. 在 Stravia 中启用所需模型，再以宿主提供的 OpenAI 兼容入口和访问凭据连接客户端。连接检查只查询受保护的账号资料，不生成内容；成功不代表聊天或生图模型已验证。
 
@@ -15,14 +15,14 @@
 
 ### 构建与发布插件目录
 
-需要 Python 3.11+、Task、Minisign、Rust 和 `wasm32-wasip2`。SDK 依赖由 `Cargo.toml` 的 git tag 固定；共享工具 `stravia-tools plugin-catalog` 必须取自同一 Platform tag，或包含该工具且与 `Cargo.lock` 相容的 checkout。已有工具可通过绝对路径使用，不在本仓库复制目录生成实现。[v0.7.0 生成器](https://github.com/Stravia-AI/StraviaPlatform/blob/v0.7.0/backend/crates/stravia-devtools/src/plugin_catalog.rs) 读取真实 descriptor，校验插件身份，生成 level-19 单 frame Zstd 并解压回环；[目录契约](https://github.com/Stravia-AI/StraviaPlatform/blob/v0.7.0/backend/crates/stravia-core/src/plugin/distribution.rs) 定义压缩与原始组件的双摘要、公钥指纹及 32 KiB 图标上限。现有 WorkBuddy 图标已满足上限，无需修改。
+需要 Python 3.11+、Task、Minisign、Rust 和 `wasm32-wasip2`。SDK 依赖由 `Cargo.toml` 的 git rev 固定；共享工具 `stravia-tools plugin-catalog` 必须取自同一 Platform 提交。已有工具可通过绝对路径使用，不在本仓库复制目录生成实现。[目录生成器](https://github.com/Stravia-AI/StraviaPlatform/blob/9666a302730c6e7d1d97c80412b0fdda9e238366/backend/crates/stravia-devtools/src/plugin_catalog.rs) 读取真实 descriptor，校验插件身份，生成 level-19 单 frame Zstd 并解压回环；[目录契约](https://github.com/Stravia-AI/StraviaPlatform/blob/9666a302730c6e7d1d97c80412b0fdda9e238366/backend/crates/stravia-core/src/plugin/distribution.rs) 定义压缩与原始组件的双摘要、公钥指纹及 32 KiB 图标上限。现有 WorkBuddy 图标已满足上限，无需修改。
 
 本地示例（使用独立、加密的测试密钥；不要把密钥或密码放进仓库）：
 
 ```bash
 export STRAVIA_TOOLS=/absolute/path/to/stravia-tools
-export HOST_VERSION_REQ='>=0.7.0, <0.8.0' # 仅为示例，发布前由维护者评估兼容范围
-export REPOSITORY_ID=1389031614 RELEASE_TAG=v0.5.0
+export HOST_VERSION_REQ='>=0.7.20, <0.8.0' # 仅为示例，发布前由维护者评估兼容范围
+export REPOSITORY_ID=1389031614 RELEASE_TAG=v0.6.0
 export PUBLISHED_AT=2026-11-10T00:00:00Z
 export PLUGIN_SIGNING_KEY_FILE=/secure/test-minisign.key
 export PLUGIN_PUBLIC_KEY_FILE=/secure/test-minisign.pub
@@ -30,11 +30,11 @@ export PLUGIN_SIGNING_PASSWORD='<test password>'
 task dist
 ```
 
-`task dist` 构建组件，调用共享工具生成并验证压缩组件和 v2 目录，再用独立 Minisign 密钥签名、验签，核对压缩资产大小和 SHA-256。输出为 `dist/stravia-vendor-workbuddy-v0.5.0.wasm.zst`、`stravia-plugin-catalog.json`、`stravia-plugin-catalog.json.minisig`、`stravia-plugin-catalog.pub`、`LICENSE`、`NOTICE` 和 `rust_decimal.LICENSE`；不发布原始 `.wasm` 或 `SHA256SUMS`。验签成功后，脚本仅清理旧入口生成的 `dist/stravia-vendor-workbuddy-v*.wasm` 和 `dist/SHA256SUMS`，保留其他用户文件。Release tag 必须与 Cargo 版本一致，时间必须为 RFC 3339，宿主版本范围不得留空。
+`task dist` 构建组件，调用共享工具生成并验证压缩组件和 v2 目录，再用独立 Minisign 密钥签名、验签，核对压缩资产大小和 SHA-256。输出为 `dist/stravia-vendor-workbuddy-v0.6.0.wasm.zst`、`stravia-plugin-catalog.json`、`stravia-plugin-catalog.json.minisig`、`stravia-plugin-catalog.pub`、`LICENSE`、`NOTICE` 和 `rust_decimal.LICENSE`；不发布原始 `.wasm` 或 `SHA256SUMS`。验签成功后，脚本仅清理旧入口生成的 `dist/stravia-vendor-workbuddy-v*.wasm` 和 `dist/SHA256SUMS`，保留其他用户文件。Release tag 必须与 Cargo 版本一致，时间必须为 RFC 3339，宿主版本范围不得留空。
 
 GitHub 发布前须配置 repository variables `HOST_VERSION_REQ`、`STRAVIA_PLUGIN_CATALOG_PUBLIC_KEY`（完整公钥文本），以及 secrets `STRAVIA_PLUGIN_CATALOG_SIGNING_KEY`（配对的加密私钥文本）、`STRAVIA_PLUGIN_CATALOG_SIGNING_PASSWORD`。目录密钥独立于 Desktop updater；生产密钥须在受控离线环境生成和保管，不得使用测试密钥。
 
-Release workflow 由 `v*` tag 触发，也可在 Run workflow 中填写现有版本标签。它始终检出该标签，并按 `Cargo.toml` 固定的唯一 Platform tag 检出主仓库，仅用于构建共享目录工具；不需要 `STRAVIA_PLATFORM_REF`。工具构建前执行 `patch-crate` 和内建组件构建，与主仓库的准备流程一致。组件构建及现有单元、真实 Wasm 契约测试通过后生成签名资产，按明确的七文件清单创建 draft；`scripts/verify_release.py` 下载实际附件，逐字节比对并验签、核对摘要，成功后才公开。已有同 tag Release 不覆盖，失败保留 draft 供维护者检查处理；历史 Release 不补造目录或签名。构建和本地打包本身不发布、不推送。
+Release workflow 由 `v*` tag 触发，也可在 Run workflow 中填写现有版本标签。它始终检出该标签，并按 `Cargo.toml` 固定的唯一 Platform 提交 检出主仓库，仅用于构建共享目录工具；不需要 `STRAVIA_PLATFORM_REF`。工具构建前执行 `patch-crate` 和内建组件构建，与主仓库的准备流程一致。组件构建及现有单元、真实 Wasm 契约测试通过后生成签名资产，按明确的七文件清单创建 draft；`scripts/verify_release.py` 下载实际附件，逐字节比对并验签、核对摘要，成功后才公开。已有同 tag Release 不覆盖，失败保留 draft 供维护者检查处理；历史 Release 不补造目录或签名。构建和本地打包本身不发布、不推送。
 
 ## 模型、费用和状态
 
@@ -48,8 +48,8 @@ Release workflow 由 `v*` tag 触发，也可在 Run workflow 中填写现有版
 
 | 区域 | origin | 授权 platform | 客户端身份 |
 | --- | --- | --- | --- |
-| 国内 | `https://www.workbuddy.cn` | `workbuddy` | `WorkBuddy/5.9.3 WorkBuddy/5.9.3 CLI/2.165.0` |
-| 国际 | `https://www.workbuddy.ai` | `workbuddy-ai` | `WorkBuddy/5.9.4 workbuddy-ai/5.9.4 CLI/2.165.0` |
+| 国内 | `https://www.workbuddy.cn` | `workbuddy` | `WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0` |
+| 国际 | `https://www.workbuddy.ai` | `workbuddy-ai` | `WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0` |
 
 这两组是插件固定的桌面身份，不保证始终为最新官方版本。国际桌面 `productName` 按打包 resolver 的 fallback 为 `WorkBuddy`；UA 的应用名则是 `workbuddy-ai`，不以 CLI 展示名替代。授权状态、轮询及刷新使用 `/v2/plugin/auth/` 接口；配置为 `GET /v3/config`，聊天为 `POST /v2/chat/completions`。区域不匹配的地址和凭据会被拒绝。自动发现以默认 agent 模型名单及顺序为基础，追加账号目录中带 `text-to-image` 或 `image-to-image` 标签的图片模型，按 ID 去重；免费／付费配对取自上游配置，不从模型名称推断。额外模型可在宿主可用模型页面手动添加；变更配置后重新同步模型。
 
@@ -63,7 +63,7 @@ Release workflow 由 `v*` tag 触发，也可在 Run workflow 中填写现有版
 
 聊天对协议字段进行白名单过滤，未知字段和客户端自带请求头不透传；提示词、工具 arguments 和 JSON Schema 等用户数据不递归过滤。顶层允许 `model`、`messages`、`tools`、`tool_choice`、`parallel_tool_calls`、`temperature`、`top_p`、`frequency_penalty`、`presence_penalty`、`max_tokens`、`stream`、`stream_options`、`store`、`prompt_cache_retention`、`response_format`、`reasoning_effort`、`reasoning_summary`、`reasoning`、`thinking`、`verbosity`、`enable_thinking` 和 `chat_template_kwargs`；嵌套协议结构也有限制。function 工具的 `strict` 统一设为 `false`，调用方仍须校验参数；输出 JSON Schema 的 `strict` 不受此规则改变。
 
-官方 CLI 2.165.0 的主 agent 请求处理器根据内部消息来源生成 `extra_vars.initiator`，不是信任客户端传入的值。本插件没有官方内部来源标记：末条为 user 时按普通直接用户请求生成 `{"initiator":"user"}`；末条为 tool 或 assistant 时不生成，且绝不透传客户端 `extra_vars`。这不能区分官方内部附加 user 消息或子 agent，因而不是全部官方场景的等价实现。产品网关请求若含字符串形式的 `reasoning_effort` 或 `reasoning.effort`，官方源码在缺省 summary 时补 `reasoning_summary: "auto"`；插件遵循该分支，但不把目录中的推理能力误认为官方 always-thinking 状态。以上为特定 bundle 的静态代码依据，不证明此差异是 Intl 400 的根因。
+国内 CLI 2.185.0 和国际 CLI 2.181.0 的主 agent 请求处理器根据内部消息来源生成 `extra_vars.initiator` 和 `extra_vars.interactionType`，不是信任客户端传入的值。本插件没有官方内部来源标记：末条为 user 时按普通直接用户请求生成 `{"initiator":"user","interactionType":"prompt"}`；末条为 tool 或 assistant 时不生成，且绝不透传客户端 `extra_vars`。`cache_retention` 由插件按两区默认值生成 `long`，不接受客户端覆盖，与 `prompt_cache_retention` 独立。这不能区分官方内部附加 user 消息或子 agent，因而不是全部官方场景的等价实现。产品网关请求若含字符串形式的 `reasoning_effort` 或 `reasoning.effort`，官方源码在缺省 summary 时补 `reasoning_summary: "auto"`；插件遵循该分支，但不把目录中的推理能力误认为官方 always-thinking 状态。以上为特定 bundle 的静态代码依据，不证明此差异是 Intl 400 的根因。
 
 会话和 trace 头只来自插件生成值与可信宿主上下文，不接受客户端伪造；缺少 session 来源时不伪造关联。设备令牌没有实现，不能把固定身份或静态源码分析等同于完整桌面网络指纹。
 
@@ -73,6 +73,12 @@ Release workflow 由 `v*` tag 触发，也可在 Run workflow 中填写现有版
 
 - 腾讯云的 [WorkBuddy 产品页](https://cloud.tencent.com/act/pro/workbuddy) 将 WorkBuddy 描述为办公 AI Agent，并将 WorkBuddy 与 CodeBuddy 分别列为支持的工具；本插件目标是 **WorkBuddy 桌面客户端**，不是 CodeBuddy CLI。
 - 官方 [WorkBuddy 历史版本下载](https://www.workbuddy.cn/docs/workbuddy/Download-History) 列出 Windows x64、macOS Apple 芯片及 Intel 安装包；其文件名后缀是发行标识，不应当作校验和。
+- 2026-12-15 取自官方 Windows x64 用户版更新入口，下载后 SHA-256 均与对应清单一致（时间为清单 UTC 时间）：[国内](https://www.workbuddy.cn/v2/update?platform=workbuddy-win32-x64-user) 2026-12-10 `WorkBuddy-win32-x64-user-5.13.1.46203104-61cd03a9.exe`，`81de6aa9598cd65f5f3456553d17e80184ed20d0fbd8fb247dace64d967c3131`；[国际](https://www.workbuddy.ai/v2/update?platform=workbuddy-win32-x64-user) 2026-12-15 `WorkBuddy-win32-x64-user-5.12.5.46571376-fa32a818.exe`，`db76c937ebd6d61f133d9b620e1105111e32d9bbe83b975b47eb7d4eee91b6f7`。
+- 两区均在 Wine 11.0 隔离网络中运行随包 Electron Node 和 `codebuddy-lite-wb.mjs`，使用 `--print`、桌面 `CLIENT_INFO`、合成提示和临时 CA，关闭服务端 TLS 票据。各两次冷连接主推理均为第 2 个请求，`POST /v2/chat/completions`、gzip、`main` / `conversation`，国内 21 个工具、国际 22 个。第 1 个请求也含提示但无工具。四个主请求的同连接 ClientHello 解析结果与历史冷连接一致：JA3 `71dc8c533dd919ae9f4963224a4ba8fd`、JA4 `t13d181000_5d04281c6031_78e6aca7449b`，shape revision 保持 1。国内另试 `--serve` 时本地 ACP 返回 401；本次不是 ACP 或 GUI 抓包，未使用真实账号、未请求生产上游，也未验证图片或额度接口。
+- 两区均观察到 SDK 7.39.0、Node v22.21.1。国内 `X-Agent-Type` 后有 `X-Agent-Core: agent-cli` 和空值 `X-Feature-Module`，`X-Agent-Purpose` 在 baggage 后；国际无这两项新增头，`X-Agent-Purpose` 在 IDE 头之前，且 `Authorization` 和 `X-User-Id` 在 `X-Product` 前。插件按区域排列已有来源的字段，不伪造桌面运行态或透传私有头。
+
+### 历史样本
+
 - 国内 macOS ARM64 `5.9.3.42398134` ZIP 实测 SHA-256 `55d73c63e44be58e31411254d10ad141faef9fd9eaf3cab67685d81f88e14835`，与[官方更新信息](https://www.workbuddy.cn/v2/update?platform=workbuddy-darwin-arm64)一致；包内 CLI 为 `2.165.0`，Electron 为 `37.10.3`。这是静态包证据，不是运行时 TLS 捕获。
 - 国际 macOS `5.9.4.42593613` ZIP 实测 SHA-256 `754926260c0ab867b5fe1050ab5cc01724a1330451617c8f339c679ff3bbc542`，与[官方更新信息](https://www.workbuddy.ai/v2/update?platform=workbuddy-darwin-arm64)中的 `6502dc77a0d931dc5b6c490dea20b5966bab0c5c64fea65938ecb15e4a5fbea6` 不匹配；原因未知，不能将该 macOS 包视为通过官方摘要验证；国际身份依据下述经签名验证的 Windows 包更新，而非此 macOS 包。
 - 国际 Windows 官方 `5.9.4` 安装包的更新 API 摘要为空；一次下载得到本地 SHA-256 `6ff4be433d664ad14c88210b5b82ebb3674d7047aab8ae52459006c587be2ee0`，并非与官方摘要匹配。`osslsigncode` 验证签名链、时间戳以及签名者和时间戳颁发机构 CRL 成功，签名主体为 Tencent Technology (Shenzhen) Company Limited，根为 DigiCert Trusted Root G4。国内包同主体、中间和根证书，但叶证书及公钥不同，不能称为相同证书 pin。包内 CLI 为 `2.165.0`。
@@ -98,10 +104,12 @@ Release workflow 由 `v*` tag 触发，也可在 Run workflow 中填写现有版
 
 `scripts/capture_official_wine.py` 为 Linux 上的 Windows 实包 CLI 提供独立实验入口，不启动桌面 UI。其参数 `--region cn|intl` 选择国内或国际官方域名（默认 `cn`），脚本校验随包产品配置与区域一致并选择随包默认模型；`--application` 指向解包应用目录，`--exe` 和 `--entry` 是该目录内的相对路径，`--wine` 指向 Wine 程序，`--wineserver` 可覆盖同目录默认程序，`--output` 指定脱敏 JSON，`--temp-parent`、`--port` 和 `--timeout` 可选；`--cold-capture` 禁用服务端 TLS 会话票据，默认行为不变。依赖 `unshare` 用户、挂载及网络命名空间、`ip`、`mount`、`openssl` 和 Wine；不满足隔离条件时失败。入口仅使用临时 HOME、Wine 前缀及合成身份，从应用 ASAR 和随包 CLI 的 `package.json` 静态读取版本；桌面 `CLIENT_INFO_PRODUCT_NAME` 按桌面资源解析规则读取，未找到时回退 `WorkBuddy`，不将 `cli/product.json` 的展示名当成桌面资源。CLI 的区域域名、应用名及默认模型另从 `cli/product.json` 校验读取。在隔离网络中将官方域名映射到 loopback，使用匹配域名的临时 CA 和正常 TLS 校验，向本地模拟服务发送 ACP 合成提示；不转发真实上游。报告只保存脱敏的 TLS、请求头和结构信息，以及可识别的启动错误类别和提前退出码；头字段名按官方源码公开白名单保留，动态身份与凭据值仍脱敏。历史报告中 `<other>` 不可逆，不能据新版白名单推断实际字段；不会保存客户端原始输出。仅合成隔离环境排障时，可显式传入 `--diagnostic-log` 指向不存在的文件，脚本以 `0600` 独占创建、最多写入 256 KiB 过滤后的启动日志，不写入报告；敏感行、引用内容和路径会遮蔽，但过滤并非通用脱敏保证，日志应视作私密资料、人工检查后删除，不能提交。未观察到带合成提示的推理请求即标记失败。隔离和 Wine 行为仍取决于本机内核及运行环境，脚本并非通用恶意代码沙箱；只可用于可信官方实包，不使用生产账户或凭据。上述成功的隔离 Wine 采集是 bundle CLI 的证据，不能当作桌面 UI 的直接证据。
 
+默认通过 `--serve` 驱动本地 ACP。加 `--print-prompt` 时，改用同一桌面包的 `--print` 发送固定合成提示，不启动本地 ACP 服务。使用 `--cold-capture --print-prompt` 重复采集时每次指定不同的 `--output`。报告中的 `mode` 区分两条路径；只有观察到包含合成提示且 `X-Agent-Type: main` 的推理请求才满足采集条件。`print` 样本不能证明 ACP 专有请求头或 UI 行为。
+
 
 ## 本地开发
 
-推荐使用 Nix 与 devenv。`devenv.yaml`、`devenv.lock` 沿用相邻 `StraviaPlatform` 的输入和锁定版本；Rust 版本、开发组件及 Wasm target 统一由 `rust-toolchain.toml` 声明。环境提供 Rust、Clang（Linux 使用 Mold）、Task、Python 3、CMake、pkg-config、OpenSSL 和 Minisign，不启动数据库或前端服务。构建组件不依赖本地宿主源码；`scripts/vendor_alignment.py`、`verify-shape` 等流程仍须自行提供宿主 checkout 或匹配的工具。签名目录打包还须提供上文的 `STRAVIA_TOOLS`、宿主范围和独立签名密钥；devenv 不会自动检出或修改宿主。
+推荐使用 Nix 与 devenv。`devenv.yaml`、`devenv.lock` 固定本仓库的开发环境；Rust 版本、开发组件及 Wasm target 统一由 `rust-toolchain.toml` 声明。环境提供 Rust、Clang（Linux 使用 Mold）、Task、Python 3、CMake、pkg-config、OpenSSL 和 Minisign，不启动数据库或前端服务。构建组件不依赖本地宿主源码；`scripts/vendor_alignment.py`、`verify-shape` 等流程仍须自行提供宿主 checkout 或匹配的工具。签名目录打包还须提供上文的 `STRAVIA_TOOLS`、宿主范围和独立签名密钥；devenv 不会自动检出或修改宿主。
 
 ```bash
 devenv shell
@@ -122,7 +130,7 @@ task test
 STRAVIA_TOOLS=/absolute/path/to/stravia-tools task verify-shape
 ```
 
-`verify-shape` 构建组件并通过通用工具在本地合成 ClientHello，与插件内 `tests/fixtures/workbuddy-windows-main.json` 的冷连接采集比较；不会连接上游。维护 shape 时同时保留 `assets/workbuddy.json` 和 fixture 的采集来源；重新采集必须显式提供 `--output`，检查脱敏后再更新 fixture。`task verify` 同时运行组件测试和该离线验证，因此同样需要匹配的 `STRAVIA_TOOLS`。
+`verify-shape` 构建组件并通过通用工具在本地合成 ClientHello，与 `tests/fixtures/` 下国内 `workbuddy-windows-main` 和国际 `workbuddy-windows-intl-main` 各自的 `.json`、`.repeat.json` 四份冷连接采集比较；不会连接上游。维护 shape 时同时保留 `assets/workbuddy.json` 和 fixture 的采集来源；重新采集必须显式提供 `--output`，检查脱敏后再更新 fixture。`task verify` 同时运行组件测试和该离线验证，因此同样需要匹配的 `STRAVIA_TOOLS`。
 
 宿主工具的 `--help` 必须列出 `verify-egress-shape`；旧二进制即使位于当前源码的 `target/` 下也不代表兼容，需要从该宿主源码重新构建。`tests/test_response_code_map.py` 是附加的离线回归，须将 `CORE_RUNNER` 指向包含 `plugin::execution::alignment_tests::response_code_map_probe` 的已构建 Core 单元测试可执行文件，再运行 `python3 -m unittest discover -s tests -p test_response_code_map.py -v`；未设置运行器时这两项测试会跳过，不计作验证通过。
 
@@ -131,6 +139,11 @@ STRAVIA_TOOLS=/absolute/path/to/stravia-tools task verify-shape
 升级宿主不会替换已安装的独立组件；须重新安装。历史 `v0.4.0` 插件附件的 SHA-256 为 `0c2d7982eaa9f7dee7e67541ff96150574515af5d7d2bd604f9dc449c23405bd`；它不是 WorkBuddy 安装包或 `v0.5.0` 的哈希。新版压缩与组件摘要以验签后的插件目录为准，历史 Release 的 `SHA256SUMS` 仅适用于其旧附件。
 
 ## 变更记录
+
+### 0.6.0（未发布）
+
+- 按 Windows 桌面包内嵌 CLI 的离线主推理样本更新国内 5.13.1、国际 5.12.5 的请求头、交互字段和缓存策略。重新同步模型以更新思考档位。
+- 固定到 [StraviaPlatform dev `9666a302`](https://github.com/Stravia-AI/StraviaPlatform/commit/9666a302730c6e7d1d97c80412b0fdda9e238366)，改用宿主的标准协议编解码和流式响应累积。请升级配套宿主并重新安装组件，旧宿主无法加载新的 Codec 和 Platform 接口。
 
 ### 0.5.0（2026-11-13）
 

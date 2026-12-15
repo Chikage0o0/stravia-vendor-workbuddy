@@ -182,7 +182,7 @@ def client_hello(conn):
 HOSTS = {'cn': 'www.workbuddy.cn', 'intl': 'www.workbuddy.ai'}
 PROMPT = 'Reply with the single word CAPTURE_SYNTHETIC_OK.'
 SCHEMA_KEYS = frozenset('model messages role content stream temperature top_p max_tokens tools tool_choice name arguments function type tool_calls tool_call_id system user assistant'.split())
-HEADER_NAMES = frozenset('x-codebuddy-request x-agent-runtime x-session-id x-parent-conversation-id x-compaction x-context-compacted x-data-tag x-model-id x-product-version x-api-key accept content-type x-requested-with x-stainless-arch x-stainless-lang x-stainless-os x-stainless-package-version x-stainless-retry-count x-stainless-runtime x-stainless-runtime-version x-stainless-timeout x-conversation-id x-agent-purpose x-ide-type x-ide-name x-ide-version x-agent-intent x-private-data x-request-id x-conversation-message-id x-conversation-request-id x-root-request-id x-agent-type acp-connection-id baggage content-encoding traceparent tracestate b3 x-b3-traceid x-b3-parentspanid x-b3-spanid x-b3-sampled x-trace-id authorization x-user-id x-product x-userinfo x-domain x-enterprise-id x-tenant-id user-agent accept-encoding accept-language connection host content-length transfer-encoding sec-fetch-mode'.split())
+HEADER_NAMES = frozenset('x-codebuddy-request x-agent-runtime x-agent-core x-feature-module x-session-id x-parent-conversation-id x-compaction x-context-compacted x-data-tag x-model-id x-product-version x-api-key accept content-type x-requested-with x-stainless-arch x-stainless-lang x-stainless-os x-stainless-package-version x-stainless-retry-count x-stainless-runtime x-stainless-runtime-version x-stainless-timeout x-conversation-id x-agent-purpose x-ide-type x-ide-name x-ide-version x-agent-intent x-private-data x-request-id x-conversation-message-id x-conversation-request-id x-root-request-id x-agent-type acp-connection-id baggage content-encoding traceparent tracestate b3 x-b3-traceid x-b3-parentspanid x-b3-spanid x-b3-sampled x-trace-id authorization x-user-id x-product x-userinfo x-domain x-enterprise-id x-tenant-id user-agent accept-encoding accept-language connection host content-length transfer-encoding sec-fetch-mode'.split())
 STATIC_HEADER_VALUES = {
     'accept': {'*/*', 'application/json', 'text/event-stream'},
     'content-type': {'application/json', 'application/json; charset=utf-8', 'application/json;charset=UTF-8', 'text/plain', 'text/plain;charset=UTF-8'},
@@ -202,6 +202,7 @@ STATIC_HEADER_VALUES = {
     'x-agent-runtime': {'local-agent', 'cloud-agent', 'agent-agent'},
     'x-agent-purpose': {'conversation', 'person_agent'},
     'x-agent-intent': {'craft'},
+    'x-agent-core': {'agent-cli'}, 'x-feature-module': {''},
 }
 VERSION_HEADERS = {'x-stainless-package-version', 'x-stainless-runtime-version', 'x-ide-version'}
 
@@ -246,6 +247,20 @@ def schema(value, depth=0):
     if isinstance(value, (int, float)):
         return {'type': 'number'}
     return {'type': 'string'}
+
+
+def public_request_metadata(body):
+    # 只记录固定路径、固定值，避免递归匹配用户消息或工具 schema 中的同名字段。
+    metadata = {}
+    extra = body.get('extra_vars')
+    if isinstance(extra, dict):
+        known = {key: value for key, value in [('initiator', 'user'), ('interactionType', 'prompt')]
+                 if extra.get(key) == value}
+        if known:
+            metadata['extra_vars'] = known
+    if body.get('cache_retention') in ('long', 'short'):
+        metadata['cache_retention'] = body['cache_retention']
+    return metadata
 
 
 def has_prompt(value):
@@ -310,6 +325,8 @@ def serve_connection(conn, context, report, lock, connection_order, request_coun
             except (ValueError, UnicodeDecodeError):
                 parsed, shape = None, {'encoding': 'empty' if not decoded else 'opaque'}
             infer = parts[0] == 'POST' and parts[1].split('?', 1)[0] == '/v2/chat/completions'
+            if infer and isinstance(parsed, dict):
+                shape['metadata'] = public_request_metadata(parsed)
             main = infer and has_prompt(parsed)
             tools = parsed.get('tools') if isinstance(parsed, dict) else None
             tools_count = len(tools) if isinstance(tools, list) else None
@@ -636,54 +653,64 @@ def inside(args):
         exe = 'W:\\' + str(args.exe).replace('/', '\\')
         entry = 'W:\\' + str(args.entry).replace('/', '\\')
         stage = 'cli_start'
+        report['mode'] = 'print' if args.print_prompt else 'serve-acp'
+        launch = ['--print', PROMPT] if args.print_prompt else ['--serve', '--host', '127.0.0.1', '--port', str(args.port)]
         master, slave = pty.openpty()
         try:
-            process = subprocess.Popen([args.wine, exe, entry, '--serve', '--host', '127.0.0.1', '--port', str(args.port), '--model', model_id], cwd=home, env=env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
+            process = subprocess.Popen([args.wine, exe, entry, *launch, '--model', model_id], cwd=home, env=env, stdin=slave, stdout=slave, stderr=slave, start_new_session=True)
         except BaseException:
             os.close(master)
             raise
         finally:
             os.close(slave)
+        # Wine 下 CLI 会把 PTY 识别为管道；提示已从参数或 ACP 提供，显式结束 stdin。
+        os.write(master, b'\x04')
         reader = threading.Thread(target=classify_output, args=(os.fdopen(master, 'rb'), diagnostics, args.diagnostic_fd, output_lock), daemon=True)
         output_threads.append(reader)
         reader.start()
-        deadline = time.monotonic() + args.timeout
-        while True:
-            exit_code = process.poll()
-            if exit_code is not None:
-                diagnostics['early_exit_code'] = exit_code
-                raise RuntimeError('CLI exited before connecting')
-            try:
-                connection = local_request(args.port, '/api/v1/acp/connect', {})
-                diagnostics['connect_http_statuses'].add(200)
-                break
-            except LocalHTTPError as error:
-                diagnostics['connect_http_statuses'].add(error.status)
-                # A 404 is not proof of readiness or of transient startup: ACP
-                # may not be active, or the wrong process may own this port.
-                if error.status != 404:
-                    raise
-                if time.monotonic() >= deadline:
-                    raise TimeoutError('ACP connect remained unavailable') from None
-                time.sleep(.25)
-            except (OSError, http.client.HTTPException):
-                if time.monotonic() >= deadline:
-                    raise TimeoutError('local service not ready')
-                time.sleep(.25)
-        if 'data' in connection:
-            connection = connection['data']
-        headers = {'acp-connection-id': connection['connectionId'], 'acp-session-token': connection['sessionToken']}
-        def rpc(number, method, params):
-            return result(local_request(args.port, '/api/v1/acp', {'jsonrpc': '2.0', 'id': number, 'method': method, 'params': params}, headers))
-        stage = 'acp_initialize'
-        rpc(1, 'initialize', {'protocolVersion': 1, 'clientInfo': {'name': 'capture', 'version': '1'}, 'clientCapabilities': {'fs': {'readTextFile': False, 'writeTextFile': False}}})
-        stage = 'acp_session'
-        session = rpc(2, 'session/new', {'mcpServers': [], 'cwd': r'S:\home', 'workingDirectory': r'S:\home'})
-        models = session.get('models', {})
-        if models.get('currentModelId') != model_id:
-            raise RuntimeError('default model not confirmed')
-        stage = 'acp_prompt'
-        rpc(3, 'session/prompt', {'sessionId': session['sessionId'], 'prompt': [{'type': 'text', 'text': PROMPT}]})
+        if args.print_prompt:
+            stage = 'print_prompt'
+            diagnostics['early_exit_code'] = process.wait(timeout=args.timeout)
+            if diagnostics['early_exit_code'] != 0:
+                raise RuntimeError('CLI print failed')
+        else:
+            deadline = time.monotonic() + args.timeout
+            while True:
+                exit_code = process.poll()
+                if exit_code is not None:
+                    diagnostics['early_exit_code'] = exit_code
+                    raise RuntimeError('CLI exited before connecting')
+                try:
+                    connection = local_request(args.port, '/api/v1/acp/connect', {})
+                    diagnostics['connect_http_statuses'].add(200)
+                    break
+                except LocalHTTPError as error:
+                    diagnostics['connect_http_statuses'].add(error.status)
+                    # A 404 is not proof of readiness or of transient startup: ACP
+                    # may not be active, or the wrong process may own this port.
+                    if error.status != 404:
+                        raise
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError('ACP connect remained unavailable') from None
+                    time.sleep(.25)
+                except (OSError, http.client.HTTPException):
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError('local service not ready')
+                    time.sleep(.25)
+            if 'data' in connection:
+                connection = connection['data']
+            headers = {'acp-connection-id': connection['connectionId'], 'acp-session-token': connection['sessionToken']}
+            def rpc(number, method, params):
+                return result(local_request(args.port, '/api/v1/acp', {'jsonrpc': '2.0', 'id': number, 'method': method, 'params': params}, headers))
+            stage = 'acp_initialize'
+            rpc(1, 'initialize', {'protocolVersion': 1, 'clientInfo': {'name': 'capture', 'version': '1'}, 'clientCapabilities': {'fs': {'readTextFile': False, 'writeTextFile': False}}})
+            stage = 'acp_session'
+            session = rpc(2, 'session/new', {'mcpServers': [], 'cwd': r'S:\home', 'workingDirectory': r'S:\home'})
+            models = session.get('models', {})
+            if models.get('currentModelId') != model_id:
+                raise RuntimeError('default model not confirmed')
+            stage = 'acp_prompt'
+            rpc(3, 'session/prompt', {'sessionId': session['sessionId'], 'prompt': [{'type': 'text', 'text': PROMPT}]})
     except Exception as error:
         failure = {'stage': stage, 'kind': type(error).__name__}
         if isinstance(error, LocalHTTPError):
@@ -723,7 +750,9 @@ def inside(args):
         if server.is_alive() or any(worker.is_alive() for worker in workers):
             report['failures'].append({'stage': 'shutdown', 'kind': 'worker_timeout'})
         report['requests'].sort(key=lambda request: request['request_order'])
-        if not any(r['main_prompt_observed'] for r in report['requests']):
+        if not any(r['main_prompt_observed'] and any(
+                field['name'].lower() == 'x-agent-type' and field['value'] == 'main'
+                for field in r['headers']) for r in report['requests']):
             report['failures'].append({'stage': 'infer', 'kind': 'main_prompt_not_observed'})
         if not report['failures']:
             report['status'] = 'captured'
@@ -747,7 +776,8 @@ def main():
     parser.add_argument('--temp-parent', type=Path, help='parent of temporary private Wine profile')
     parser.add_argument('--port', type=int, default=18765, help='local ACP service port')
     parser.add_argument('--cold-capture', action='store_true', help='disable TLS session tickets for fresh connection capture')
-    parser.add_argument('--timeout', type=int, default=90, help='local service startup deadline in seconds')
+    parser.add_argument('--timeout', type=int, default=90, help='ACP startup or print process deadline in seconds')
+    parser.add_argument('--print-prompt', action='store_true', help='use the packaged --print entry instead of ACP over HTTP')
     parser.add_argument('--inside', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args()
     args.application, args.wine, args.output = args.application.resolve(), args.wine.resolve(), args.output.resolve()
@@ -779,6 +809,8 @@ def main():
         command.extend(['--region', args.region])
         if args.cold_capture:
             command.append('--cold-capture')
+        if args.print_prompt:
+            command.append('--print-prompt')
         diagnostic_fd = None
         try:
             if args.diagnostic_log is not None:

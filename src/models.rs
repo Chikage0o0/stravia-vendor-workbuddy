@@ -78,6 +78,8 @@ pub(crate) fn validate(options: &BTreeMap<String, Value>) -> ConfigValidationRes
     ConfigValidationResponse {
         issues,
         proposed_base_url: None,
+        normalized_options: None,
+        fallback_options: None,
     }
 }
 
@@ -400,17 +402,27 @@ fn can_disable_thinking(row: &Value) -> bool {
 /// 目录的 supportedEfforts 不含关闭档。可关思考的模型补 "none"，宿主才会
 /// 把 off 生成为 `reasoning_effort:"none"`（否则 off 档被隐藏）；
 /// 不可关的模型保持原档位表，off 对其不可见。
-fn effort_values(row: &Value, efforts: &[Value]) -> Vec<Value> {
-    let mut values = efforts.to_vec();
-    let has_none = values.iter().any(|value| {
-        value
-            .as_str()
-            .is_some_and(|v| v.eq_ignore_ascii_case("none"))
-    });
-    if can_disable_thinking(row) && !has_none {
+fn effort_values(row: &Value, efforts: &[Value]) -> Result<Value, PluginError> {
+    stravia_vendor_common::ensure_native_platform();
+    let source =
+        serde_json::Map::from_iter([("reasoning_efforts".into(), Value::Array(efforts.to_vec()))]);
+    let mut normalized = stravia_vendor_sdk::platform::normalize_source_metadata(&source)?;
+    let Some(Value::Array(mut values)) = normalized.remove("reasoning_efforts") else {
+        return Err(common::plugin_error(
+            ErrorKind::Invalid,
+            "invalid normalized reasoning efforts",
+        ));
+    };
+    if can_disable_thinking(row)
+        && !values.iter().any(|value| {
+            value
+                .as_str()
+                .is_some_and(|v| v.eq_ignore_ascii_case("none"))
+        })
+    {
         values.insert(0, json!("none"));
     }
-    values
+    Ok(Value::Array(values))
 }
 
 fn parse_models<'a>(
@@ -489,10 +501,7 @@ fn parse_models<'a>(
             .pointer("/reasoning/supportedEfforts")
             .and_then(Value::as_array)
         {
-            metadata.insert(
-                "reasoning_options".into(),
-                json!([{"type":"effort", "values":effort_values(row, efforts)}]),
-            );
+            metadata.insert("reasoning_efforts".into(), effort_values(row, efforts)?);
         }
         // 目录的 reasoning.effort 是固定档、defaultEffort 是默认档；
         // 推理缺省注入 effort 时优先取目录声明值。
@@ -573,7 +582,7 @@ mod tests {
         let rows: Vec<Value> = serde_json::from_str(
             r#"[
             {"id":"deepseek-v4-pro","onlyReasoning":false,"supportsReasoning":true,
-             "reasoning":{"canDisableThinking":true,"supportedEfforts":["high","xhigh"]}},
+             "reasoning":{"canDisableThinking":true,"supportedEfforts":[null," ","default","NULL"," high ","xhigh"]}},
             {"id":"glm-5.3","onlyReasoning":true,"supportsReasoning":true,
              "reasoning":{"canDisableThinking":true,"supportedEfforts":["low","high","max"]}},
             {"id":"hy3","onlyReasoning":true,"supportsReasoning":true,
@@ -586,7 +595,7 @@ mod tests {
         let models = parse_models(&rows, "test").unwrap().models;
         let values = |id: &str| {
             let model = models.iter().find(|model| model.id == id).unwrap();
-            model.metadata["reasoning_options"][0]["values"].clone()
+            model.metadata["reasoning_efforts"].clone()
         };
         assert_eq!(values("deepseek-v4-pro"), json!(["none", "high", "xhigh"]));
         assert_eq!(values("glm-5.3"), json!(["low", "high", "max"]));

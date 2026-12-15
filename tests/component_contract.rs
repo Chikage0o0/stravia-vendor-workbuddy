@@ -389,6 +389,8 @@ fn assert_no_chat_identity_headers(request: &CapturedRequest) {
         "x-private-data",
         "x-agent-intent",
         "x-agent-type",
+        "x-agent-core",
+        "x-feature-module",
         "x-agent-purpose",
     ] {
         assert!(
@@ -582,7 +584,7 @@ async fn chat_initiator_tracks_user_turn_without_trusting_client_metadata() {
                 "model":"client-model", "stream":true, "reasoning_effort":"high",
                 "stream_options":{"include_usage":true},
                 "messages":messages,
-                "extra_vars":{"initiator":"attacker", "client_key":"must-not-forward"}
+                "extra_vars":{"initiator":"attacker", "interactionType":"schedule"}
             }))
             .unwrap();
         local.reply(Reply::stream(&completion_stream(
@@ -606,7 +608,10 @@ async fn chat_initiator_tracks_user_turn_without_trusting_client_metadata() {
         let body = application_request_body(chat);
         assert_eq!(body["reasoning_summary"], "auto");
         match expected_initiator {
-            Some(initiator) => assert_eq!(body["extra_vars"], json!({"initiator":initiator})),
+            Some(initiator) => assert_eq!(
+                body["extra_vars"],
+                json!({"initiator":initiator,"interactionType":"prompt"})
+            ),
             None => assert!(body.get("extra_vars").is_none()),
         }
     }
@@ -642,6 +647,8 @@ async fn inference_whitelist_preserves_user_payload_contract() {
             ("Origin".into(), "https://attacker.invalid".into()),
             ("Referer".into(), "https://attacker.invalid".into()),
             ("X-CodeBuddy-Request".into(), "attacker".into()),
+            ("X-Agent-Core".into(), "attacker".into()),
+            ("X-Feature-Module".into(), "attacker".into()),
             ("Accept-Language".into(), "attacker".into()),
         ];
         let input = whitelist_request();
@@ -696,7 +703,8 @@ async fn inference_whitelist_preserves_user_payload_contract() {
         assert_eq!(body["reasoning_effort"], "medium");
         assert_eq!(body["store"], true);
         assert_eq!(body["prompt_cache_retention"], "24h");
-        for key in ["extra_vars", "cache_retention", "prompt_cache_options"] {
+        assert_eq!(body["cache_retention"], "long");
+        for key in ["extra_vars", "prompt_cache_options"] {
             assert!(body.get(key).is_none());
         }
         assert_eq!(body["stream_options"]["include_usage"], true);
@@ -790,7 +798,7 @@ async fn inference_whitelist_preserves_user_payload_contract() {
                 .any(|field| field.name.eq_ignore_ascii_case("x-domain")
                     && field.bytes == domain.as_bytes())
         );
-        let version = if region == "cn" { "5.9.3" } else { "5.9.4" };
+        let version = if region == "cn" { "5.13.1" } else { "5.12.5" };
         assert_eq!(request_header(chat, "x-ide-version"), Some(version));
         assert_eq!(request_header(chat, "accept"), Some("application/json"));
         assert_eq!(request_header(chat, "x-ide-type"), Some("WorkBuddy"));
@@ -798,44 +806,42 @@ async fn inference_whitelist_preserves_user_payload_contract() {
         let user_agent = request_header(chat, "user-agent").unwrap();
         assert!(user_agent.starts_with(&format!("WorkBuddy/{version} ")));
         if region == "cn" {
-            assert_eq!(user_agent, "WorkBuddy/5.9.3 WorkBuddy/5.9.3 CLI/2.165.0");
+            assert_eq!(user_agent, "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0");
         } else {
-            assert_eq!(user_agent, "WorkBuddy/5.9.4 workbuddy-ai/5.9.4 CLI/2.165.0");
+            assert_eq!(
+                user_agent,
+                "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0"
+            );
         }
-        let expected = [
-            "Accept",
-            "Content-Type",
-            "X-Requested-With",
-            "x-stainless-arch",
-            "x-stainless-lang",
-            "x-stainless-os",
-            "x-stainless-package-version",
-            "x-stainless-retry-count",
-            "x-stainless-runtime",
-            "x-stainless-runtime-version",
-            "X-Agent-Purpose",
-            "X-IDE-Type",
-            "X-IDE-Name",
-            "X-IDE-Version",
-            "X-Agent-Intent",
-            "X-Private-Data",
-            "X-Request-ID",
-            "X-Conversation-Message-ID",
-            "X-Conversation-Request-ID",
-            "X-Root-Request-ID",
-            "X-Agent-Type",
-            "Content-Encoding",
-            "traceparent",
-            "b3",
-            "X-B3-TraceId",
-            "X-B3-SpanId",
-            "X-B3-Sampled",
-            "X-Trace-ID",
-            "X-Product",
-            "User-Agent",
-            "Authorization",
-            "X-User-Id",
-        ];
+        let fixture = if region == "cn" {
+            assert_eq!(request_header(chat, "x-agent-core"), Some("agent-cli"));
+            assert_eq!(request_header(chat, "x-feature-module"), Some(""));
+            include_str!("fixtures/workbuddy-windows-main.json")
+        } else {
+            assert_eq!(request_header(chat, "x-agent-core"), None);
+            assert_eq!(request_header(chat, "x-feature-module"), None);
+            include_str!("fixtures/workbuddy-windows-intl-main.json")
+        };
+        let capture: Value = serde_json::from_str(fixture).unwrap();
+        // 比较两区固定头序；会话来源、ACP 和宿主传输层的字段不在本例范围内。
+        let expected: Vec<&str> = capture["h1"]["headers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|field| field["name"].as_str().unwrap())
+            .filter(|name| {
+                !matches!(
+                    *name,
+                    "X-Conversation-ID"
+                        | "X-Agent-Runtime"
+                        | "x-codebuddy-request"
+                        | "baggage"
+                        | "X-B3-ParentSpanId"
+                        | "Host"
+                        | "Connection"
+                )
+            })
+            .collect();
         let observed: Vec<&str> = chat
             .headers
             .iter()
@@ -1960,7 +1966,7 @@ async fn regional_chat_identity_isolation_and_client_header_injection_contract()
             assert_eq!(request_header(wire, "x-stainless-arch"), Some("x64"));
             assert_eq!(
                 request_header(wire, "x-stainless-package-version"),
-                Some("6.25.0")
+                Some("7.39.0")
             );
             assert_eq!(request_header(wire, "x-stainless-runtime"), Some("node"));
             assert_eq!(
@@ -3165,6 +3171,7 @@ async fn image_downloads_reject_unapproved_origins_and_never_forward_credentials
         references: Vec::new(),
         aspect_ratio: None,
         resolution: None,
+        background: None,
     };
     for (region, other, domain, cdn) in [
         (

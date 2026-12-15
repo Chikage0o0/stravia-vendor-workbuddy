@@ -2,9 +2,9 @@
   "name": "workbuddy",
   "revision": 1,
   "source": {
-    "client": "WorkBuddy Windows CN 5.9.3 / Intl 5.9.4, embedded CLI 2.165.0, desktop ACP main request",
+    "client": "WorkBuddy Windows CN 5.13.1 (CLI 2.185.0) / Intl 5.12.5 (CLI 2.181.0), embedded --print main request",
     "runtime": "Electron Node.js 22.21.1, Windows x64 binary under Wine 11.0",
-    "captured": "2026-11-08",
+    "captured": "2026-12-15",
     "ja4": "t13d181000_5d04281c6031_78e6aca7449b"
   },
   "tls": {

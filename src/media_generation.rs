@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
-use stravia_runtime_contract::protocol::ir::Usage;
+use stravia_protocol_contract::protocol::ir::Usage;
 use stravia_vendor_common::common;
 use stravia_vendor_sdk::{
     AiErrorKind, ErrorKind, GuestHost, MediaArtifact, MediaImageAspectRatio, MediaImageRequest,
@@ -14,6 +14,7 @@ use stravia_vendor_sdk::{
 use crate::{Region, auth, request_context::RequestContext};
 
 pub(crate) const IMAGE_CDN_HOST_REGEX: &str = r"[a-z0-9-]+\.cos\.[a-z0-9-]+\.myqcloud\.com";
+pub(crate) const MAX_REFERENCES: usize = 3;
 const MAX_IMAGE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_ENCODED_BYTES: usize = MAX_IMAGE_BYTES.div_ceil(3) * 4;
 const MAX_RESPONSE_BYTES: usize = MAX_ENCODED_BYTES + 2 * 1024 * 1024;
@@ -122,7 +123,13 @@ fn build_request(model: &str, request: MediaImageRequest) -> Result<Value, Plugi
     if request.prompt.trim().is_empty() {
         return Err(invalid("WorkBuddy image prompt must not be empty"));
     }
-    if request.references.len() > 3 {
+    if request.background == Some(stravia_vendor_sdk::MediaImageBackground::Transparent) {
+        return Err(common::plugin_error(
+            ErrorKind::Unsupported,
+            "WorkBuddy does not support transparent backgrounds",
+        ));
+    }
+    if request.references.len() > MAX_REFERENCES {
         return Err(invalid("WorkBuddy accepts at most three reference images"));
     }
     let size = image_size(request.aspect_ratio, request.resolution);
@@ -164,6 +171,9 @@ fn image_size(
 ) -> String {
     let (width, height) = match ratio.unwrap_or(MediaImageAspectRatio::Square) {
         MediaImageAspectRatio::Square => (1024, 1024),
+        // 2:3 在 1K 长边内取最大的 16 像素对齐尺寸，不用近似比例。
+        MediaImageAspectRatio::Portrait2x3 => (672, 1008),
+        MediaImageAspectRatio::Landscape3x2 => (1008, 672),
         MediaImageAspectRatio::Portrait => (768, 1024),
         MediaImageAspectRatio::Landscape => (1024, 768),
         MediaImageAspectRatio::Tall => (576, 1024),
@@ -334,6 +344,7 @@ mod tests {
             references: Vec::new(),
             aspect_ratio: None,
             resolution: None,
+            background: None,
         }
     }
 
@@ -371,9 +382,19 @@ mod tests {
     }
 
     #[test]
+    fn transparent_background_is_not_silently_ignored() {
+        let mut image = request();
+        image.background = Some(stravia_vendor_sdk::MediaImageBackground::Transparent);
+        let error = build_request("gpt-image", image).unwrap_err();
+        assert!(matches!(error.kind, ErrorKind::Unsupported));
+    }
+
+    #[test]
     fn ratio_and_resolution_preserve_geometry() {
         for (ratio, expected) in [
             (MediaImageAspectRatio::Square, "4096x4096"),
+            (MediaImageAspectRatio::Portrait2x3, "2688x4032"),
+            (MediaImageAspectRatio::Landscape3x2, "4032x2688"),
             (MediaImageAspectRatio::Portrait, "3072x4096"),
             (MediaImageAspectRatio::Landscape, "4096x3072"),
             (MediaImageAspectRatio::Tall, "2304x4096"),

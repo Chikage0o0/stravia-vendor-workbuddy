@@ -67,10 +67,10 @@ const MAX_AUTH_BODY: usize = 256 * 1024;
 /// 私有状态结构版本。
 const STATE_VERSION: u32 = 1;
 
-// 固定 Windows/x64 兼容 profile，不检测 Wasm 宿主；SDK 6.25.0、Electron 37.10.3 的 Node 22.21.1。
+// 固定 Windows/x64 兼容 profile，不检测 Wasm 宿主；两区实测 SDK 7.39.0、Node 22.21.1。
 const INFERENCE_SDK_HEADERS: [(&str, &str); 7] = [
     ("X-Stainless-Lang", "js"),
-    ("X-Stainless-Package-Version", "6.25.0"),
+    ("X-Stainless-Package-Version", "7.39.0"),
     ("X-Stainless-OS", "Windows"),
     ("X-Stainless-Arch", "x64"),
     ("X-Stainless-Runtime", "node"),
@@ -111,11 +111,11 @@ pub(crate) fn execute(
         AuthStep::Refresh => refresh(host, provider, region),
         AuthStep::Revoke => revoke(host),
         // 授权码回跳与手动输入都不属于该浏览器登录流程。
-        AuthStep::Exchange { .. } | AuthStep::ManualInput { .. } => Err(common::unsupported(
-            "auth exchange/manual-input",
-            VENDOR_ID,
-            region.id(),
-        )),
+        AuthStep::Exchange { .. }
+        | AuthStep::ManualInput { .. }
+        | AuthStep::RefreshToken { .. } => {
+            Err(common::unsupported("auth input", VENDOR_ID, region.id()))
+        }
     }
 }
 
@@ -364,6 +364,10 @@ pub(crate) fn inference_headers(
         ("X-Agent-Intent".to_owned(), "craft".to_owned()),
         ("X-Agent-Type".to_owned(), "main".to_owned()),
     ]);
+    if region == Region::Cn {
+        headers.push(("X-Agent-Core".into(), "agent-cli".into()));
+        headers.push(("X-Feature-Module".into(), String::new()));
+    }
     if let Some(userinfo) = userinfo {
         headers.push(("X-Userinfo".to_owned(), userinfo));
     }

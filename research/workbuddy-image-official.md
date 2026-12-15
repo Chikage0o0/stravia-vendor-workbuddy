@@ -2,6 +2,10 @@
 
 调查日期：2026-10-18。仅检索、阅读官方公开产品文档和更新说明；未登录、未读取凭据、未实际生成图片或触发计费。所读文档页面标注构建日期为 2026-10-16。下列模型名称保留官方原文，不等同于已确认的 API model ID。
 
+## Windows 桌面包复核（2026-12-15）
+
+[国内](https://www.workbuddy.cn/v2/update?platform=workbuddy-win32-x64-user) `5.13.1.46203104`（内嵌 CLI `2.185.0`）及[国际](https://www.workbuddy.ai/v2/update?platform=workbuddy-win32-x64-user) `5.12.5.46571376`（`2.181.0`）安装包 SHA-256 均与各自更新清单一致。使用 Wine 11.0、临时 CA 和独立网络命名空间，在各自 Electron Node 下以 `--print` 发送合成提示。每区两个独立冷连接主推理样本见 `tests/fixtures/workbuddy-windows-*.json`，头序、摘要和复现边界见 [README](../README.md#官方来源与证据边界)。四份样本均使用 gzip，`Accept-Encoding` 仍为 `gzip, compress, deflate, br`。本次只验证本地模拟聊天，不是桌面 UI 或 ACP 会话；未发送生产请求，未验证生图接口和权限。
+
 ## 桌面发行物补充（2026-11-09）
 
 [腾讯云 WorkBuddy 产品页](https://cloud.tencent.com/act/pro/workbuddy) 将 WorkBuddy 与 CodeBuddy 分别列为产品；[WorkBuddy 官方历史下载页](https://www.workbuddy.cn/docs/workbuddy/Download-History) 列出国内 SaaS Windows x64、macOS Apple 芯片和 Intel 安装包，未据此证明 Linux 桌面版。该页列 `v5.9.3` 发布于 2026-10-27，三个平台的文件名均带 `5.9.3.42398134-d4692421`。这是文件名中的发行标识，不可称为 SHA-256；该归档页面未列文件 SHA-256，以下 ZIP 校验来自另行核验的更新元数据和发行包。
