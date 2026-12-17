@@ -4,7 +4,7 @@
 
 ## 安装与使用
 
-1. 先升级到支持插件市场 v2、插件出站形状及 Vendor `1.0.0`、Net `1.1.0`、State `1.1.0`、Codec `1.0.0` 和 Platform `2.0.0` 的 Stravia 宿主，再重新安装 WorkBuddy。当前源码依赖 [StraviaPlatform dev `9666a302`](https://github.com/Stravia-AI/StraviaPlatform/commit/9666a302730c6e7d1d97c80412b0fdda9e238366)，由 Cargo 自动拉取，无需本地检出宿主；使用 Rust `1.100.1` 和 `wasm32-wasip2` target。
+1. 先升级到 [Stravia v0.8.0-beta.1](https://github.com/Stravia-AI/StraviaPlatform/releases/tag/v0.8.0-beta.1) 或兼容的 0.8.x 宿主，再重新安装 WorkBuddy。宿主须支持插件市场 v2、插件出站形状及 Vendor `1.0.0`、Net `1.1.0`、State `1.1.0`、Codec `1.0.0` 和 Platform `2.0.0`。当前源码依赖 [StraviaPlatform v0.8.0-beta.1 `54ffea6c`](https://github.com/Stravia-AI/StraviaPlatform/commit/54ffea6ce49d2217486bdf13b303a8417ed74303)，由 Cargo 自动拉取，无需本地检出宿主；使用 Rust `1.100.1` 和 `wasm32-wasip2` target。
 2. 在供应商插件页面添加来源 `https://github.com/Chikage0o0/stravia-vendor-workbuddy`，通过独立渠道核对来源公钥的完整指纹后确认信任，再预览并安装 WorkBuddy、核对出站权限。也可从 [Releases](https://github.com/Chikage0o0/stravia-vendor-workbuddy/releases) 下载 `.wasm.zst` 本地导入；本地导入仍为 unverified，不会自动建立受信任的市场来源。当前源码版本为 `0.6.0`；`v0.4.0` 及更早 Release 不含新版目录与签名。
 3. 创建 WorkBuddy 连接，选择国内或国际 channel，在浏览器完成授权并同步模型。国内账号使用 `https://www.workbuddy.cn`，国际账号使用 `https://www.workbuddy.ai`；凭据按区域隔离，配置响应不会扩大出站权限。若连接来自 CodeBuddy CLI 改版，应改回对应 WorkBuddy 区域地址并重新授权、同步模型；不要假定 CLI 凭据可用于桌面身份。
 4. 在 Stravia 中启用所需模型，再以宿主提供的 OpenAI 兼容入口和访问凭据连接客户端。连接检查只查询受保护的账号资料，不生成内容；成功不代表聊天或生图模型已验证。
@@ -15,15 +15,15 @@
 
 ### 构建与发布插件目录
 
-需要 Python 3.11+、Task、Minisign、Rust 和 `wasm32-wasip2`。SDK 依赖由 `Cargo.toml` 的 git rev 固定；共享工具 `stravia-tools plugin-catalog` 必须取自同一 Platform 提交。已有工具可通过绝对路径使用，不在本仓库复制目录生成实现。[目录生成器](https://github.com/Stravia-AI/StraviaPlatform/blob/9666a302730c6e7d1d97c80412b0fdda9e238366/backend/crates/stravia-devtools/src/plugin_catalog.rs) 读取真实 descriptor，校验插件身份，生成 level-19 单 frame Zstd 并解压回环；[目录契约](https://github.com/Stravia-AI/StraviaPlatform/blob/9666a302730c6e7d1d97c80412b0fdda9e238366/backend/crates/stravia-core/src/plugin/distribution.rs) 定义压缩与原始组件的双摘要、公钥指纹及 32 KiB 图标上限。现有 WorkBuddy 图标已满足上限，无需修改。
+需要 Python 3.11+、Task、Minisign、Rust 和 `wasm32-wasip2`。SDK 依赖由 `Cargo.toml` 的 git rev 固定；共享工具 `stravia-tools plugin-catalog` 必须取自同一 Platform 提交。已有工具可通过绝对路径使用，不在本仓库复制目录生成实现。[目录生成器](https://github.com/Stravia-AI/StraviaPlatform/blob/54ffea6ce49d2217486bdf13b303a8417ed74303/backend/crates/stravia-devtools/src/plugin_catalog.rs) 读取真实 descriptor，校验插件身份，生成 level-19 单 frame Zstd 并解压回环；[目录契约](https://github.com/Stravia-AI/StraviaPlatform/blob/54ffea6ce49d2217486bdf13b303a8417ed74303/backend/crates/stravia-core/src/plugin/distribution.rs) 定义压缩与原始组件的双摘要、公钥指纹及 32 KiB 图标上限。现有 WorkBuddy 图标已满足上限，无需修改。
 
 本地示例（使用独立、加密的测试密钥；不要把密钥或密码放进仓库）：
 
 ```bash
 export STRAVIA_TOOLS=/absolute/path/to/stravia-tools
-export HOST_VERSION_REQ='>=0.7.20, <0.8.0' # 仅为示例，发布前由维护者评估兼容范围
+export HOST_VERSION_REQ='>=0.8.0-beta.1, <0.9.0'
 export REPOSITORY_ID=1389031614 RELEASE_TAG=v0.6.0
-export PUBLISHED_AT=2026-11-10T00:00:00Z
+export PUBLISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 export PLUGIN_SIGNING_KEY_FILE=/secure/test-minisign.key
 export PLUGIN_PUBLIC_KEY_FILE=/secure/test-minisign.pub
 export PLUGIN_SIGNING_PASSWORD='<test password>'
@@ -140,10 +140,10 @@ STRAVIA_TOOLS=/absolute/path/to/stravia-tools task verify-shape
 
 ## 变更记录
 
-### 0.6.0（未发布）
+### 0.6.0（2026-12-17）
 
 - 按 Windows 桌面包内嵌 CLI 的离线主推理样本更新国内 5.13.1、国际 5.12.5 的请求头、交互字段和缓存策略。重新同步模型以更新思考档位。
-- 固定到 [StraviaPlatform dev `9666a302`](https://github.com/Stravia-AI/StraviaPlatform/commit/9666a302730c6e7d1d97c80412b0fdda9e238366)，改用宿主的标准协议编解码和流式响应累积。请升级配套宿主并重新安装组件，旧宿主无法加载新的 Codec 和 Platform 接口。
+- 固定到 [StraviaPlatform v0.8.0-beta.1 `54ffea6c`](https://github.com/Stravia-AI/StraviaPlatform/commit/54ffea6ce49d2217486bdf13b303a8417ed74303)，改用宿主的标准协议编解码和流式响应累积。插件市场声明的宿主范围为 `>=0.8.0-beta.1, <0.9.0`；仍使用 Stravia 0.7.x 时请保留上一版插件。
 
 ### 0.5.0（2026-11-13）
 

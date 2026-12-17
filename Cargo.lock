@@ -1599,8 +1599,8 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "stravia-protocol-codec"
-version = "0.7.20"
-source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=9666a302730c6e7d1d97c80412b0fdda9e238366#9666a302730c6e7d1d97c80412b0fdda9e238366"
+version = "0.8.0-beta.1"
+source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=54ffea6ce49d2217486bdf13b303a8417ed74303#54ffea6ce49d2217486bdf13b303a8417ed74303"
 dependencies = [
  "anyhow",
  "base64",
@@ -1616,8 +1616,8 @@ dependencies = [
 
 [[package]]
 name = "stravia-protocol-contract"
-version = "0.7.20"
-source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=9666a302730c6e7d1d97c80412b0fdda9e238366#9666a302730c6e7d1d97c80412b0fdda9e238366"
+version = "0.8.0-beta.1"
+source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=54ffea6ce49d2217486bdf13b303a8417ed74303#54ffea6ce49d2217486bdf13b303a8417ed74303"
 dependencies = [
  "anyhow",
  "serde",
@@ -1626,8 +1626,8 @@ dependencies = [
 
 [[package]]
 name = "stravia-runtime-contract"
-version = "0.7.20"
-source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=9666a302730c6e7d1d97c80412b0fdda9e238366#9666a302730c6e7d1d97c80412b0fdda9e238366"
+version = "0.8.0-beta.1"
+source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=54ffea6ce49d2217486bdf13b303a8417ed74303#54ffea6ce49d2217486bdf13b303a8417ed74303"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -1647,8 +1647,8 @@ dependencies = [
 
 [[package]]
 name = "stravia-vendor-common"
-version = "0.7.20"
-source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=9666a302730c6e7d1d97c80412b0fdda9e238366#9666a302730c6e7d1d97c80412b0fdda9e238366"
+version = "0.8.0-beta.1"
+source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=54ffea6ce49d2217486bdf13b303a8417ed74303#54ffea6ce49d2217486bdf13b303a8417ed74303"
 dependencies = [
  "serde_json",
  "stravia-protocol-contract",
@@ -1658,8 +1658,8 @@ dependencies = [
 
 [[package]]
 name = "stravia-vendor-platform"
-version = "0.7.20"
-source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=9666a302730c6e7d1d97c80412b0fdda9e238366#9666a302730c6e7d1d97c80412b0fdda9e238366"
+version = "0.8.0-beta.1"
+source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=54ffea6ce49d2217486bdf13b303a8417ed74303#54ffea6ce49d2217486bdf13b303a8417ed74303"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1674,8 +1674,8 @@ dependencies = [
 
 [[package]]
 name = "stravia-vendor-runtime"
-version = "0.7.20"
-source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=9666a302730c6e7d1d97c80412b0fdda9e238366#9666a302730c6e7d1d97c80412b0fdda9e238366"
+version = "0.8.0-beta.1"
+source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=54ffea6ce49d2217486bdf13b303a8417ed74303#54ffea6ce49d2217486bdf13b303a8417ed74303"
 dependencies = [
  "async-trait",
  "libc",
@@ -1698,8 +1698,8 @@ dependencies = [
 
 [[package]]
 name = "stravia-vendor-sdk"
-version = "0.7.20"
-source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=9666a302730c6e7d1d97c80412b0fdda9e238366#9666a302730c6e7d1d97c80412b0fdda9e238366"
+version = "0.8.0-beta.1"
+source = "git+https://github.com/Stravia-AI/StraviaPlatform?rev=54ffea6ce49d2217486bdf13b303a8417ed74303#54ffea6ce49d2217486bdf13b303a8417ed74303"
 dependencies = [
  "base64",
  "semver",
