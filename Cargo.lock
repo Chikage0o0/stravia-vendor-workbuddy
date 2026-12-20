@@ -1712,7 +1712,7 @@ dependencies = [
 
 [[package]]
 name = "stravia-vendor-workbuddy"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "async-trait",
  "base64",

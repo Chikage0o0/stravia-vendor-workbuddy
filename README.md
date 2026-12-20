@@ -5,7 +5,7 @@
 ## 安装与使用
 
 1. 先升级到 [Stravia v0.8.0-beta.1](https://github.com/Stravia-AI/StraviaPlatform/releases/tag/v0.8.0-beta.1) 或兼容的 0.8.x 宿主，再重新安装 WorkBuddy。宿主须支持插件市场 v2、插件出站形状及 Vendor `1.0.0`、Net `1.1.0`、State `1.1.0`、Codec `1.0.0` 和 Platform `2.0.0`。当前源码依赖 [StraviaPlatform v0.8.0-beta.1 `54ffea6c`](https://github.com/Stravia-AI/StraviaPlatform/commit/54ffea6ce49d2217486bdf13b303a8417ed74303)，由 Cargo 自动拉取，无需本地检出宿主；使用 Rust `1.100.1` 和 `wasm32-wasip2` target。
-2. 在供应商插件页面添加来源 `https://github.com/Chikage0o0/stravia-vendor-workbuddy`，通过独立渠道核对来源公钥的完整指纹后确认信任，再预览并安装 WorkBuddy、核对出站权限。也可从 [Releases](https://github.com/Chikage0o0/stravia-vendor-workbuddy/releases) 下载 `.wasm.zst` 本地导入；本地导入仍为 unverified，不会自动建立受信任的市场来源。当前源码版本为 `0.6.0`；`v0.4.0` 及更早 Release 不含新版目录与签名。
+2. 在供应商插件页面添加来源 `https://github.com/Chikage0o0/stravia-vendor-workbuddy`，通过独立渠道核对来源公钥的完整指纹后确认信任，再预览并安装 WorkBuddy、核对出站权限。也可从 [Releases](https://github.com/Chikage0o0/stravia-vendor-workbuddy/releases) 下载 `.wasm.zst` 本地导入；本地导入仍为 unverified，不会自动建立受信任的市场来源。当前源码版本为 `0.6.1`；`v0.4.0` 及更早 Release 不含新版目录与签名。
 3. 创建 WorkBuddy 连接，选择国内或国际 channel，在浏览器完成授权并同步模型。国内账号使用 `https://www.workbuddy.cn`，国际账号使用 `https://www.workbuddy.ai`；凭据按区域隔离，配置响应不会扩大出站权限。若连接来自 CodeBuddy CLI 改版，应改回对应 WorkBuddy 区域地址并重新授权、同步模型；不要假定 CLI 凭据可用于桌面身份。
 4. 在 Stravia 中启用所需模型，再以宿主提供的 OpenAI 兼容入口和访问凭据连接客户端。连接检查只查询受保护的账号资料，不生成内容；成功不代表聊天或生图模型已验证。
 
@@ -22,7 +22,7 @@
 ```bash
 export STRAVIA_TOOLS=/absolute/path/to/stravia-tools
 export HOST_VERSION_REQ='>=0.8.0-beta.1, <0.9.0'
-export REPOSITORY_ID=1389031614 RELEASE_TAG=v0.6.0
+export REPOSITORY_ID=1389031614 RELEASE_TAG=v0.6.1
 export PUBLISHED_AT=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 export PLUGIN_SIGNING_KEY_FILE=/secure/test-minisign.key
 export PLUGIN_PUBLIC_KEY_FILE=/secure/test-minisign.pub
@@ -30,7 +30,7 @@ export PLUGIN_SIGNING_PASSWORD='<test password>'
 task dist
 ```
 
-`task dist` 构建组件，调用共享工具生成并验证压缩组件和 v2 目录，再用独立 Minisign 密钥签名、验签，核对压缩资产大小和 SHA-256。输出为 `dist/stravia-vendor-workbuddy-v0.6.0.wasm.zst`、`stravia-plugin-catalog.json`、`stravia-plugin-catalog.json.minisig`、`stravia-plugin-catalog.pub`、`LICENSE`、`NOTICE` 和 `rust_decimal.LICENSE`；不发布原始 `.wasm` 或 `SHA256SUMS`。验签成功后，脚本仅清理旧入口生成的 `dist/stravia-vendor-workbuddy-v*.wasm` 和 `dist/SHA256SUMS`，保留其他用户文件。Release tag 必须与 Cargo 版本一致，时间必须为 RFC 3339，宿主版本范围不得留空。
+`task dist` 构建组件，调用共享工具生成并验证压缩组件和 v2 目录，再用独立 Minisign 密钥签名、验签，核对压缩资产大小和 SHA-256。输出为 `dist/stravia-vendor-workbuddy-v0.6.1.wasm.zst`、`stravia-plugin-catalog.json`、`stravia-plugin-catalog.json.minisig`、`stravia-plugin-catalog.pub`、`LICENSE`、`NOTICE` 和 `rust_decimal.LICENSE`；不发布原始 `.wasm` 或 `SHA256SUMS`。验签成功后，脚本仅清理旧入口生成的 `dist/stravia-vendor-workbuddy-v*.wasm` 和 `dist/SHA256SUMS`，保留其他用户文件。Release tag 必须与 Cargo 版本一致，时间必须为 RFC 3339，宿主版本范围不得留空。
 
 GitHub 发布前须配置 repository variables `HOST_VERSION_REQ`、`STRAVIA_PLUGIN_CATALOG_PUBLIC_KEY`（完整公钥文本），以及 secrets `STRAVIA_PLUGIN_CATALOG_SIGNING_KEY`（配对的加密私钥文本）、`STRAVIA_PLUGIN_CATALOG_SIGNING_PASSWORD`。目录密钥独立于 Desktop updater；生产密钥须在受控离线环境生成和保管，不得使用测试密钥。
 
@@ -139,6 +139,11 @@ STRAVIA_TOOLS=/absolute/path/to/stravia-tools task verify-shape
 升级宿主不会替换已安装的独立组件；须重新安装。历史 `v0.4.0` 插件附件的 SHA-256 为 `0c2d7982eaa9f7dee7e67541ff96150574515af5d7d2bd604f9dc449c23405bd`；它不是 WorkBuddy 安装包或 `v0.5.0` 的哈希。新版压缩与组件摘要以验签后的插件目录为准，历史 Release 的 `SHA256SUMS` 仅适用于其旧附件。
 
 ## 变更记录
+
+### 0.6.1（2026-12-20）
+
+- 兼容上游 `ModelRateLimitCap.lines` 中多个免费实验线路共享同一付费线路的配置，修复模型同步因 `ambiguous WorkBuddy model rate-limit lines` 失败的问题。
+- 模型目录折叠对齐官方桌面客户端：仅在默认 agent 名单同时包含配对的免费与付费线路时隐藏付费线路，避免混入未分配的实验分桶，并在名单仅含付费线路时原样保留。
 
 ### 0.6.0（2026-12-17）
 
