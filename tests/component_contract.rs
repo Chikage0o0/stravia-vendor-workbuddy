@@ -1865,6 +1865,185 @@ async fn default_agent_models_merge_free_and_paid_lines() {
 
 #[tokio::test]
 #[ignore = "build the release wasm32-wasip2 component first"]
+async fn shared_paid_line_buckets_discover_and_switch_cleanly() {
+    let artifact = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("target/wasm32-wasip2/release/stravia_vendor_workbuddy.wasm");
+    let runtime = VendorRuntime::new().unwrap();
+    let plugin = runtime
+        .load(&std::fs::read(artifact).unwrap())
+        .await
+        .unwrap();
+    let local = LocalUpstream::new(&["https://www.workbuddy.cn"], Some(&plugin));
+    let mut provider = snapshot("cn", "https://www.workbuddy.cn");
+    provider.credentials = BTreeMap::from([
+        ("region".into(), json!("cn")),
+        ("domain".into(), json!("www.workbuddy.cn")),
+        ("uid".into(), json!("bucket-account")),
+        (
+            "access_token".into(),
+            json!(token("www.workbuddy.cn", "bucket-account", 1)),
+        ),
+    ]);
+    let shared_config = |agent_models: Value| {
+        json!({"code": 0, "data": {
+            "models": [
+                {"id": "hy4flash-free", "name": "Hy4 flash", "onlyReasoning": true, "supportsReasoning": true},
+                {"id": "hy4flashctrl", "name": "Hy4 flash", "onlyReasoning": true, "supportsReasoning": true},
+                {"id": "hy4flashdev-exp1", "name": "Hy4 flash", "onlyReasoning": true, "supportsReasoning": true},
+                {"id": "hy4flashdev-exp2", "name": "Hy4 flash", "onlyReasoning": true, "supportsReasoning": true},
+                {"id": "hy4flash", "name": "Hy4 flash", "onlyReasoning": true, "supportsReasoning": true},
+                {"id": "glm-5.3", "name": "GLM-5.3"}
+            ],
+            "agents": [
+                {"name": "cli", "tags": ["default"], "models": agent_models}
+            ],
+            "productFeaturesConfig": {"ModelRateLimitCap": {"lines": [
+                {"freeId": "hy4flash-free", "paidId": "hy4flash", "displayName": "Hy4 flash", "allowPaidSwitch": true},
+                {"freeId": "hy4flashctrl", "paidId": "hy4flash", "displayName": "Hy4 flash", "allowPaidSwitch": true},
+                {"freeId": "hy4flashdev-exp1", "paidId": "hy4flash", "displayName": "Hy4 flash", "allowPaidSwitch": true},
+                {"freeId": "hy4flashdev-exp2", "paidId": "hy4flash", "displayName": "Hy4 flash", "allowPaidSwitch": true}
+            ]}}
+        }})
+    };
+
+    // 实验分桶账号（非相邻反序）：隐藏共享的 hy4flash，保留 hy4flashctrl 原位且不泄漏 hy4flash-free。
+    local.reply(Reply::json(shared_config(json!([
+        "hy4flash",
+        "glm-5.3",
+        "hy4flashctrl"
+    ]))));
+    let OperationOutput::Discover(discovered) = run(
+        &runtime,
+        &plugin,
+        "cn",
+        OperationInput::Discover {
+            provider: provider.clone(),
+            request: DiscoverRequest::default(),
+        },
+        local.scope(),
+    )
+    .await
+    .unwrap() else {
+        panic!("expected discovery");
+    };
+    assert_eq!(
+        discovered
+            .models
+            .iter()
+            .map(|model| model.id.as_str())
+            .collect::<Vec<_>>(),
+        ["glm-5.3", "hy4flashctrl"]
+    );
+    assert_eq!(
+        discovered.models[1].metadata["workbuddy_paid_line"]["freeId"],
+        "hy4flashctrl"
+    );
+    assert_eq!(
+        discovered.models[1].metadata["workbuddy_paid_line"]["paidId"],
+        "hy4flash"
+    );
+
+    // 无 metadata 的推理在 6004 后经 models::paid_line() 回查多对一配置并切换到 hy4flash。
+    let mut infer_provider = provider.clone();
+    infer_provider.model = Some("hy4flashctrl".into());
+    infer_provider
+        .options
+        .insert("auto_paid_on_rate_limit".into(), json!(true));
+    local.reply(Reply::json(json!({"code": 6004})));
+    local.reply(Reply::json(shared_config(json!([
+        "hy4flashctrl",
+        "hy4flash",
+        "glm-5.3"
+    ]))));
+    local.reply(Reply::stream(&completion_stream(
+        "hy4flash",
+        "shared paid line answer",
+    )));
+    let output = run(
+        &runtime,
+        &plugin,
+        "cn",
+        OperationInput::Infer {
+            provider: infer_provider,
+            request: request(),
+        },
+        local.scope(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        response_wire(output)["choices"][0]["message"]["content"],
+        "shared paid line answer"
+    );
+    assert_eq!(requested_models(&local), ["hy4flashctrl", "hy4flash"]);
+
+    // 仅含付费线路、无任何免费分桶时原样保留 hy4flash。
+    local.reply(Reply::json(shared_config(json!(["hy4flash", "glm-5.3"]))));
+    let OperationOutput::Discover(paid_only) = run(
+        &runtime,
+        &plugin,
+        "cn",
+        OperationInput::Discover {
+            provider: provider.clone(),
+            request: DiscoverRequest::default(),
+        },
+        local.scope(),
+    )
+    .await
+    .unwrap() else {
+        panic!("expected discovery");
+    };
+    assert_eq!(
+        paid_only
+            .models
+            .iter()
+            .map(|model| model.id.as_str())
+            .collect::<Vec<_>>(),
+        ["hy4flash", "glm-5.3"]
+    );
+    assert!(
+        !paid_only.models[0]
+            .metadata
+            .contains_key("workbuddy_paid_line")
+    );
+
+    // 真正的歧义（同一 freeId 重复或链式冲突）仍被拒绝。
+    local.reply(Reply::json(json!({"code": 0, "data": {
+        "models": [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}, {"id": "c", "name": "C"}],
+        "agents": [{"name": "cli", "tags": ["default"], "models": ["a", "b", "c"]}],
+        "productFeaturesConfig": {"ModelRateLimitCap": {"lines": [
+            {"freeId": "a", "paidId": "b", "allowPaidSwitch": true},
+            {"freeId": "b", "paidId": "c", "allowPaidSwitch": true}
+        ]}}
+    }})));
+    let err = run(
+        &runtime,
+        &plugin,
+        "cn",
+        OperationInput::Discover {
+            provider,
+            request: DiscoverRequest::default(),
+        },
+        local.scope(),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(
+            &err,
+            RuntimeError::Plugin {
+                kind: ErrorKind::Upstream(_),
+                diagnostic_message,
+                ..
+            } if diagnostic_message == "ambiguous WorkBuddy model rate-limit lines"
+        ),
+        "unexpected error: {err:?}"
+    );
+    assert!(local.replies.lock().is_empty());
+}
+
+#[tokio::test]
+#[ignore = "build the release wasm32-wasip2 component first"]
 async fn regional_chat_identity_isolation_and_client_header_injection_contract() {
     let artifact = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("target/wasm32-wasip2/release/stravia_vendor_workbuddy.wasm");

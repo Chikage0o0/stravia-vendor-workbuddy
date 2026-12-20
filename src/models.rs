@@ -179,6 +179,9 @@ fn catalog_rows(config: &Value) -> Result<&[Value], PluginError> {
         })
 }
 
+/// 解析 `ModelRateLimitCap.lines` 中的免费→付费映射。
+/// 允许多个实验或免费 `freeId` 共享同一 `paidId`，但拒绝同一 `freeId` 重复
+/// 定义或任意 ID 同时充当 `freeId` 与 `paidId`（链式/循环配对）。
 fn paid_lines(config: &Value) -> Result<BTreeMap<String, Value>, PluginError> {
     let rows = catalog_rows(config)?;
     let Some(lines) = config
@@ -188,7 +191,7 @@ fn paid_lines(config: &Value) -> Result<BTreeMap<String, Value>, PluginError> {
         return Ok(BTreeMap::new());
     };
     let mut pairs = BTreeMap::new();
-    let mut used_ids = BTreeSet::new();
+    let mut paid_metadata_cache: BTreeMap<&str, BTreeMap<String, Value>> = BTreeMap::new();
     for line in lines {
         let (Some(free), Some(paid)) = (
             line.get("freeId").and_then(Value::as_str),
@@ -208,28 +211,47 @@ fn paid_lines(config: &Value) -> Result<BTreeMap<String, Value>, PluginError> {
             rows.iter()
                 .find(|row| row.get("id").and_then(Value::as_str) == Some(id))
         };
-        let (Some(_), Some(paid_row)) = (find(free), find(paid)) else {
+        if find(free).is_none() {
             continue;
+        }
+        let uncached_paid_row = if paid_metadata_cache.contains_key(paid) {
+            None
+        } else {
+            let Some(paid_row) = find(paid) else {
+                continue;
+            };
+            Some(paid_row)
         };
-        // 配对冲突时无法明确授权付费目的地，必须拒绝而不是猜测。
-        if used_ids.contains(free) || used_ids.contains(paid) {
+        // pairs 与 paid_metadata_cache 的键集分别等价于已接受的 freeId 与 paidId 集合；
+        // 同一 freeId 重复定义或 freeId/paidId 跨角色链式冲突时无法明确授权付费目的地，必须拒绝。
+        if pairs.contains_key(free)
+            || paid_metadata_cache.contains_key(free)
+            || pairs.contains_key(paid)
+        {
             return Err(common::plugin_error(
                 ErrorKind::upstream_unknown(),
                 "ambiguous WorkBuddy model rate-limit lines",
             ));
         }
-        used_ids.insert(free);
-        used_ids.insert(paid);
-        let mut paid_model = parse_models(std::slice::from_ref(paid_row), "account-config")?
-            .models
-            .remove(0);
-        apply_transport_metadata(&mut paid_model.metadata, config);
+        let paid_metadata: &BTreeMap<String, Value> = match uncached_paid_row {
+            Some(paid_row) => {
+                let mut paid_model =
+                    parse_models(std::slice::from_ref(paid_row), "account-config")?
+                        .models
+                        .remove(0);
+                apply_transport_metadata(&mut paid_model.metadata, config);
+                paid_metadata_cache
+                    .entry(paid)
+                    .or_insert(paid_model.metadata)
+            }
+            None => &paid_metadata_cache[paid],
+        };
         pairs.insert(
             free.into(),
             json!({
                 "freeId": free, "paidId": paid, "allowPaidSwitch": allow,
                 "displayName": line.get("displayName").and_then(Value::as_str),
-                "paidMetadata": paid_model.metadata,
+                "paidMetadata": paid_metadata,
             }),
         );
     }
@@ -284,8 +306,6 @@ fn client_catalog(config: &Value) -> Result<DiscoverResponse, PluginError> {
             )
         })?;
     let pairs = paid_lines(config)?;
-    let mut selected = Vec::new();
-    let mut seen = BTreeSet::new();
     let agent_models = agent
         .get("models")
         .and_then(Value::as_array)
@@ -296,6 +316,8 @@ fn client_catalog(config: &Value) -> Result<DiscoverResponse, PluginError> {
                 "WorkBuddy configuration has no client model list",
             )
         })?;
+    let mut agent_rows = Vec::with_capacity(agent_models.len());
+    let mut agent_ids = BTreeSet::new();
     for entry in agent_models {
         let name = entry.as_str().ok_or_else(|| {
             common::plugin_error(
@@ -317,20 +339,27 @@ fn client_catalog(config: &Value) -> Result<DiscoverResponse, PluginError> {
                     "model catalog entry has no ID",
                 )
             })?;
-            let free = pairs
-                .iter()
-                .find(|(_, line)| line["paidId"].as_str() == Some(id))
-                .map(|(free, _)| free.as_str())
-                .unwrap_or(id);
-            if seen.insert(free.to_owned()) {
-                let free_row = rows
-                    .iter()
-                    .find(|row| row.get("id").and_then(Value::as_str) == Some(free))
-                    .unwrap_or(row);
-                selected.push(free_row);
+            if agent_ids.insert(id) {
+                agent_rows.push((id, row));
             }
         }
     }
+    // 对齐官方客户端 filterVisiblePaidLineModels：仅当配对的 freeId 与 paidId
+    // 同在当前账号默认 agent 名单中时隐藏 paidId，不从 paidId 反查猜测实验分桶。
+    let hidden_paid_ids: BTreeSet<&str> = pairs
+        .iter()
+        .filter_map(|(free, line)| {
+            let paid = line["paidId"].as_str()?;
+            (agent_ids.contains(free.as_str()) && agent_ids.contains(paid)).then_some(paid)
+        })
+        .collect();
+    let mut selected = Vec::with_capacity(agent_rows.len());
+    for (id, row) in agent_rows {
+        if !hidden_paid_ids.contains(id) {
+            selected.push(row);
+        }
+    }
+    // hidden_paid_ids ⊆ agent_ids，直接用 agent_ids 去重即可避免重复添加或泄露已隐藏的 paidId。
     for row in rows.iter().filter(|row| image_model(row)) {
         let id = row.get("id").and_then(Value::as_str).ok_or_else(|| {
             common::plugin_error(
@@ -338,7 +367,7 @@ fn client_catalog(config: &Value) -> Result<DiscoverResponse, PluginError> {
                 "image model catalog entry has no ID",
             )
         })?;
-        if seen.insert(id.to_owned()) {
+        if agent_ids.insert(id) {
             selected.push(row);
         }
     }
@@ -601,5 +630,129 @@ mod tests {
         assert_eq!(values("glm-5.3"), json!(["low", "high", "max"]));
         assert_eq!(values("hy3"), json!(["low", "high"]));
         assert_eq!(values("x-nodisable"), json!(["high"]));
+    }
+
+    #[test]
+    fn shared_paid_line_keeps_assigned_free_bucket_without_leaking_siblings() {
+        let make_config = |agent_models: Value| {
+            json!({
+                "deploymentType": "SaaS-paid",
+                "productFeatures": {"DisableYuanbaoChannel": true, "RequestBodyGzip": false},
+                "agents": [{"name": "cli", "tags": ["default"], "models": agent_models}],
+                "models": [
+                    {"id": "hy4flash-free", "name": "Hy4 flash", "supportsToolCall": true, "maxOutputTokens": 32000},
+                    {"id": "hy4flashctrl", "name": "Hy4 flash", "supportsToolCall": true, "maxOutputTokens": 32000},
+                    {"id": "hy4flashdev-exp1", "name": "Hy4 flash", "supportsToolCall": true, "maxOutputTokens": 32000},
+                    {"id": "hy4flashdev-exp2", "name": "Hy4 flash", "supportsToolCall": true, "maxOutputTokens": 32000},
+                    {"id": "hy4flash", "name": "Hy4 flash", "supportsToolCall": true, "maxOutputTokens": 64000},
+                    {"id": "glm-5.3", "name": "GLM-5.3", "supportsToolCall": true}
+                ],
+                "productFeaturesConfig": {"ModelRateLimitCap": {"lines": [
+                    {"freeId": "hy4flash-free", "paidId": "hy4flash", "displayName": "Hy4 flash", "allowPaidSwitch": true},
+                    {"freeId": "hy4flashctrl", "paidId": "hy4flash", "displayName": "Hy4 flash", "allowPaidSwitch": true},
+                    {"freeId": "hy4flashdev-exp1", "paidId": "hy4flash", "displayName": "Hy4 flash", "allowPaidSwitch": true},
+                    {"freeId": "hy4flashdev-exp2", "paidId": "hy4flash", "displayName": "Hy4 flash", "allowPaidSwitch": true}
+                ]}}
+            })
+        };
+
+        // 默认分桶与实验分桶都只隐藏共享 paidId 并保留各自 freeId 的原始相对顺序；
+        // 复用缓存的 paidMetadata 须保留付费模型专属字段与传输开关。
+        for (roster, expected_ids, expected_free) in [
+            (
+                json!(["hy4flash-free", "hy4flash", "glm-5.3"]),
+                ["hy4flash-free", "glm-5.3"],
+                "hy4flash-free",
+            ),
+            (
+                json!(["hy4flashctrl", "hy4flash", "glm-5.3"]),
+                ["hy4flashctrl", "glm-5.3"],
+                "hy4flashctrl",
+            ),
+            (
+                json!(["hy4flash", "glm-5.3", "hy4flashctrl"]),
+                ["glm-5.3", "hy4flashctrl"],
+                "hy4flashctrl",
+            ),
+            (
+                json!(["hy4flashdev-exp2", "hy4flash", "glm-5.3"]),
+                ["hy4flashdev-exp2", "glm-5.3"],
+                "hy4flashdev-exp2",
+            ),
+        ] {
+            let discovered = client_catalog(&make_config(roster)).unwrap();
+            let ids: Vec<&str> = discovered.models.iter().map(|m| m.id.as_str()).collect();
+            assert_eq!(ids, expected_ids);
+            let free_model = discovered
+                .models
+                .iter()
+                .find(|m| m.id == expected_free)
+                .unwrap();
+            let pair = &free_model.metadata["workbuddy_paid_line"];
+            assert_eq!(pair["freeId"], expected_free);
+            assert_eq!(pair["paidId"], "hy4flash");
+            assert_eq!(pair["allowPaidSwitch"], true);
+            assert_eq!(pair["paidMetadata"]["limit"]["output"], 64000);
+            assert_eq!(pair["paidMetadata"]["workbuddy_deployment_type"], "SaaS-paid");
+            assert_eq!(
+                pair["paidMetadata"]["workbuddy_disable_model_optimization"],
+                true
+            );
+            assert_eq!(pair["paidMetadata"]["workbuddy_request_body_gzip"], false);
+        }
+
+        // 名单仅含 paidId、不含任何配对 freeId 时原样保留 paidId，不猜测实验分桶。
+        let paid_only = client_catalog(&make_config(json!(["hy4flash", "glm-5.3"]))).unwrap();
+        let ids: Vec<&str> = paid_only.models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["hy4flash", "glm-5.3"]);
+        assert!(
+            !paid_only.models[0]
+                .metadata
+                .contains_key("workbuddy_paid_line")
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_free_id_and_chained_rate_limit_lines() {
+        let models = json!([
+            {"id": "a", "name": "A"},
+            {"id": "b", "name": "B"},
+            {"id": "c", "name": "C"}
+        ]);
+        for lines in [
+            // 同一 freeId 映射到多个付费线路
+            json!([
+                {"freeId": "a", "paidId": "b", "allowPaidSwitch": true},
+                {"freeId": "a", "paidId": "c", "allowPaidSwitch": true}
+            ]),
+            // 同一 freeId 重复声明
+            json!([
+                {"freeId": "a", "paidId": "b", "allowPaidSwitch": true},
+                {"freeId": "a", "paidId": "b", "allowPaidSwitch": true}
+            ]),
+            // 正序链式冲突：b 同时作为 paidId 与 freeId
+            json!([
+                {"freeId": "a", "paidId": "b", "allowPaidSwitch": true},
+                {"freeId": "b", "paidId": "c", "allowPaidSwitch": true}
+            ]),
+            // 逆序链式冲突：b 同时作为 freeId 与 paidId
+            json!([
+                {"freeId": "b", "paidId": "c", "allowPaidSwitch": true},
+                {"freeId": "a", "paidId": "b", "allowPaidSwitch": true}
+            ]),
+            // 互指循环
+            json!([
+                {"freeId": "a", "paidId": "b", "allowPaidSwitch": true},
+                {"freeId": "b", "paidId": "a", "allowPaidSwitch": true}
+            ]),
+        ] {
+            let config = json!({
+                "agents": [{"name": "cli", "tags": ["default"], "models": ["a", "b", "c"]}],
+                "models": models,
+                "productFeaturesConfig": {"ModelRateLimitCap": {"lines": lines}}
+            });
+            let err = client_catalog(&config).unwrap_err();
+            assert_eq!(err.message, "ambiguous WorkBuddy model rate-limit lines");
+        }
     }
 }
