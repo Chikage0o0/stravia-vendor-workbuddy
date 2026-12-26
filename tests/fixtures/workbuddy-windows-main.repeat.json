@@ -1,18 +1,18 @@
 {
   "provenance": {
-    "product_version": "5.13.1",
+    "product_version": "5.13.2",
     "cli_version": "2.185.0",
-    "exe_sha256": "4f54927dfb6332b7d4d84a1aded617ee217ff3b60a687f8fe1aeb78b12428c79",
-    "entry_sha256": "408f5f2dcdb20dba3eb5dec7fec0e095103dcf7d869ee27be708b4db9a7bd797",
+    "exe_sha256": "75cdfe71d1df2e7d9dd71ecdb12f70ddf3dd98025ce743b51b3b75b2afa84c1e",
+    "entry_sha256": "25c72b6d15a8c84f7ab28f6acf7a1da62ff4c3866e20b12840f41670f9ffc7b2",
     "desktop_product_name": "WorkBuddy",
     "desktop_product_name_source": "desktop_fallback",
     "region": "cn",
-    "installer": "https://download.codebuddy.cn/workbuddy/saas/win32-x64-user/WorkBuddy-win32-x64-user-5.13.1.46203104-61cd03a9.exe",
-    "installer_sha256": "81de6aa9598cd65f5f3456553d17e80184ed20d0fbd8fb247dace64d967c3131",
-    "published_at": "2026-12-10T18:11:44Z",
+    "installer": "https://download.codebuddy.cn/workbuddy/saas/win32-x64-user/WorkBuddy-win32-x64-user-5.13.2.46730741-396a5079.exe",
+    "installer_sha256": "b0d42262b1c6f0bdc6a87ec09c2af24e4b792c8027da1dd281064292045c110b",
+    "published_at": "2026-12-16T20:45:41Z",
     "client": "WorkBuddy Windows desktop embedded CLI",
     "mode": "--print with PTY EOF with desktop CLIENT_INFO environment",
-    "captured_at": "2026-12-15T05:07:20Z",
+    "captured_at": "2026-12-26T05:12:24Z",
     "capture_script": "stravia-vendor-workbuddy/scripts/capture_official_wine.py",
     "request_order": 2,
     "connection_order": 2,
@@ -253,7 +253,7 @@
       },
       {
         "name": "X-IDE-Version",
-        "value": "5.13.1"
+        "value": "5.13.2"
       },
       {
         "name": "X-Agent-Intent",
@@ -345,7 +345,7 @@
       },
       {
         "name": "User-Agent",
-        "value": "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0"
+        "value": "WorkBuddy/5.13.2 WorkBuddy/5.13.2 CLI/2.185.0"
       },
       {
         "name": "Authorization",
@@ -383,6 +383,6 @@
       "cache_retention": "long"
     },
     "tools_count": 21,
-    "bytes": 25528
+    "bytes": 25517
   }
 }

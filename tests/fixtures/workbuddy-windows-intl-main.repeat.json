@@ -1,18 +1,18 @@
 {
   "provenance": {
-    "product_version": "5.12.5",
-    "cli_version": "2.181.0",
-    "exe_sha256": "95f9e71f4e6c66fc178db08e874d31a5760d6e717cf21f849aaddac270583d8c",
-    "entry_sha256": "033cea6f45e61146ded42845f9dc642c4500b62cdbdd94eed1493b02091f926a",
+    "product_version": "5.13.4",
+    "cli_version": "2.185.0",
+    "exe_sha256": "7b326285b777960b1835787cd06ae92a90d2797fd52d4393fe4b35aaece4e998",
+    "entry_sha256": "16baee392d358a83f0ad90dd73f768f7350140c4d835fc33348df7c003a65567",
     "desktop_product_name": "WorkBuddy",
     "desktop_product_name_source": "desktop_fallback",
     "region": "intl",
-    "installer": "https://download.codebuddy.ai/workbuddy/saas/win32-x64-user/WorkBuddy-win32-x64-user-5.12.5.46571376-fa32a818.exe",
-    "installer_sha256": "db76c937ebd6d61f133d9b620e1105111e32d9bbe83b975b47eb7d4eee91b6f7",
-    "published_at": "2026-12-15T00:29:36Z",
+    "installer": "https://download.codebuddy.ai/workbuddy/saas/win32-x64-user/WorkBuddy-win32-x64-user-5.13.4.47406245-82cc282b.exe",
+    "installer_sha256": "b4deae9d93027757ebb349c4aad7849b06cab8f8e78ccaa6bd02509cc23fac7e",
+    "published_at": "2026-12-24T16:24:05Z",
     "client": "WorkBuddy Windows desktop embedded CLI",
     "mode": "--print with PTY EOF with desktop CLIENT_INFO environment",
-    "captured_at": "2026-12-15T05:07:20Z",
+    "captured_at": "2026-12-26T05:19:47Z",
     "capture_script": "stravia-vendor-workbuddy/scripts/capture_official_wine.py",
     "request_order": 2,
     "connection_order": 2,
@@ -244,10 +244,6 @@
         "value": "<redacted>"
       },
       {
-        "name": "X-Agent-Purpose",
-        "value": "conversation"
-      },
-      {
         "name": "X-IDE-Type",
         "value": "WorkBuddy"
       },
@@ -257,7 +253,7 @@
       },
       {
         "name": "X-IDE-Version",
-        "value": "5.12.5"
+        "value": "5.13.4"
       },
       {
         "name": "X-Agent-Intent",
@@ -296,8 +292,20 @@
         "value": "main"
       },
       {
+        "name": "X-Agent-Core",
+        "value": "agent-cli"
+      },
+      {
+        "name": "X-Feature-Module",
+        "value": ""
+      },
+      {
         "name": "baggage",
         "value": "<redacted>"
+      },
+      {
+        "name": "X-Agent-Purpose",
+        "value": "conversation"
       },
       {
         "name": "Content-Encoding",
@@ -332,20 +340,20 @@
         "value": "<redacted>"
       },
       {
+        "name": "X-Product",
+        "value": "<redacted>"
+      },
+      {
+        "name": "User-Agent",
+        "value": "WorkBuddy/5.13.4 workbuddy-ai/5.13.4 CLI/2.185.0"
+      },
+      {
         "name": "Authorization",
         "value": "<redacted>"
       },
       {
         "name": "X-User-Id",
         "value": "<redacted>"
-      },
-      {
-        "name": "X-Product",
-        "value": "<redacted>"
-      },
-      {
-        "name": "User-Agent",
-        "value": "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0"
       },
       {
         "name": "Content-Length",
@@ -375,6 +383,6 @@
       "cache_retention": "long"
     },
     "tools_count": 22,
-    "bytes": 26474
+    "bytes": 27212
   }
 }

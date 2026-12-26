@@ -170,7 +170,7 @@ pub(crate) fn execute(
         if gzip {
             headers.push(("Content-Encoding".into(), "gzip".into()));
         }
-        retain_cli_headers(&mut headers, region);
+        retain_cli_headers(&mut headers);
         // 长度由宿主在此占位；响应协商头按官方请求顺序紧随其后。
         headers.push(("Content-Length".into(), String::new()));
         headers.push((
@@ -363,7 +363,7 @@ fn chat_options(gzip: bool) -> Options {
 
 /// 来自官方 CLI 的默认传输头、身份拦截器、会话与 OTel 注入器。
 /// 不允许自定义透传配置扩大集合；认证值仍由插件自己的区域凭据产生。
-fn retain_cli_headers(headers: &mut Vec<(String, String)>, region: Region) {
+fn retain_cli_headers(headers: &mut Vec<(String, String)>) {
     // 保留字段顺序，身份字段只在有来源时出现。
     const ORDER: &[&str] = &[
         "Accept",
@@ -377,7 +377,6 @@ fn retain_cli_headers(headers: &mut Vec<(String, String)>, region: Region) {
         "x-stainless-runtime",
         "x-stainless-runtime-version",
         "X-Conversation-ID",
-        "X-Agent-Purpose",
         "X-IDE-Type",
         "X-IDE-Name",
         "X-IDE-Version",
@@ -402,8 +401,6 @@ fn retain_cli_headers(headers: &mut Vec<(String, String)>, region: Region) {
         "X-B3-SpanId",
         "X-B3-Sampled",
         "X-Trace-ID",
-        "Authorization",
-        "X-User-Id",
         "X-Product",
         "X-Userinfo",
         "X-Domain",
@@ -427,12 +424,10 @@ fn retain_cli_headers(headers: &mut Vec<(String, String)>, region: Region) {
         true
     });
     headers.sort_unstable_by_key(|(name, _)| {
-        // 两区头序仅在 purpose 和认证头的位置分叉，重复项取国际首次、国内末次。
-        match region {
-            Region::Cn => ORDER.iter().rposition(|canonical| name == canonical),
-            Region::Intl => ORDER.iter().position(|canonical| name == canonical),
-        }
-        .expect("retained CLI field")
+        ORDER
+            .iter()
+            .position(|canonical| name == canonical)
+            .expect("retained CLI field")
     });
 }
 

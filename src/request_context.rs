@@ -68,8 +68,7 @@ impl<'a> RequestContext<'a> {
         Self {
             root_request_id,
             conversation_request_id: new_request_id(),
-            conversation_id: mapped_host_id(host, metadata, "session_affinity")
-                .map(|id| id.hyphenated().to_string()),
+            conversation_id: conversation_id(host, metadata),
             acp_connection_id,
             model_span: SpanContext::new(trace_id, ids.new_span_id(), flags, false, state),
             parent_span_id,
@@ -125,6 +124,20 @@ impl<'a> RequestContext<'a> {
 
 fn new_request_id() -> String {
     uuid::Uuid::now_v7().simple().to_string()
+}
+
+fn conversation_id(host: &GuestHost, metadata: &BTreeMap<String, Value>) -> Option<String> {
+    // 老宿主和首条轨迹保持原映射；切换后不回退到可能属于旧轨迹的亲和键。
+    let epoch = match metadata.get("trajectory_epoch") {
+        Some(value) => value.as_u64()?,
+        None => 0,
+    };
+    let key = if epoch == 0 {
+        "session_affinity"
+    } else {
+        "execution_session_id"
+    };
+    mapped_host_id(host, metadata, key).map(|id| id.hyphenated().to_string())
 }
 
 fn mapped_host_id(
@@ -194,4 +207,40 @@ impl Injector for HeaderCarrier<'_> {
             self.0.push((key.to_owned(), value));
         }
     }
+}
+
+#[test]
+fn conversation_tracks_host_execution_without_exposing_its_uuid() {
+    use serde_json::json;
+    let host = GuestHost::new();
+    let mut metadata = BTreeMap::from([
+        (
+            "session_affinity".into(),
+            json!("0123456789abcdef".repeat(4)),
+        ),
+        (
+            "execution_session_id".into(),
+            json!("00000000-0000-4000-8000-000000000001"),
+        ),
+    ]);
+    let legacy = Some("16e7ce41-5946-7f64-a10a-02d18223460e");
+    assert_eq!(conversation_id(&host, &metadata).as_deref(), legacy);
+    metadata.insert("trajectory_epoch".into(), json!(0));
+    assert_eq!(conversation_id(&host, &metadata).as_deref(), legacy);
+    metadata.insert("trajectory_epoch".into(), json!(1));
+    let branch = conversation_id(&host, &metadata).unwrap();
+    assert_eq!(branch, "66c70107-39e6-775b-bcae-9313ccda97e1");
+    metadata.remove("session_affinity");
+    assert_eq!(conversation_id(&host, &metadata), Some(branch.clone()));
+    metadata.insert("trajectory_epoch".into(), json!(2));
+    metadata.insert(
+        "execution_session_id".into(),
+        json!("00000000-0000-4000-8000-000000000002"),
+    );
+    assert_ne!(conversation_id(&host, &metadata).unwrap(), branch);
+    metadata.insert("session_affinity".into(), json!("old"));
+    metadata.remove("execution_session_id");
+    assert_eq!(conversation_id(&host, &metadata), None);
+    metadata.insert("trajectory_epoch".into(), json!("invalid"));
+    assert_eq!(conversation_id(&host, &metadata), None);
 }

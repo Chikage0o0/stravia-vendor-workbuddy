@@ -48,8 +48,8 @@ Release workflow 由 `v*` tag 触发，也可在 Run workflow 中填写现有版
 
 | 区域 | origin | 授权 platform | 客户端身份 |
 | --- | --- | --- | --- |
-| 国内 | `https://www.workbuddy.cn` | `workbuddy` | `WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0` |
-| 国际 | `https://www.workbuddy.ai` | `workbuddy-ai` | `WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0` |
+| 国内 | `https://www.workbuddy.cn` | `workbuddy` | `WorkBuddy/5.13.2 WorkBuddy/5.13.2 CLI/2.185.0` |
+| 国际 | `https://www.workbuddy.ai` | `workbuddy-ai` | `WorkBuddy/5.13.4 workbuddy-ai/5.13.4 CLI/2.185.0` |
 
 这两组是插件固定的桌面身份，不保证始终为最新官方版本。国际桌面 `productName` 按打包 resolver 的 fallback 为 `WorkBuddy`；UA 的应用名则是 `workbuddy-ai`，不以 CLI 展示名替代。授权状态、轮询及刷新使用 `/v2/plugin/auth/` 接口；配置为 `GET /v3/config`，聊天为 `POST /v2/chat/completions`。区域不匹配的地址和凭据会被拒绝。自动发现以默认 agent 模型名单及顺序为基础，追加账号目录中带 `text-to-image` 或 `image-to-image` 标签的图片模型，按 ID 去重；免费／付费配对取自上游配置，不从模型名称推断。额外模型可在宿主可用模型页面手动添加；变更配置后重新同步模型。
 
@@ -63,13 +63,17 @@ Release workflow 由 `v*` tag 触发，也可在 Run workflow 中填写现有版
 
 聊天对协议字段进行白名单过滤，未知字段和客户端自带请求头不透传；提示词、工具 arguments 和 JSON Schema 等用户数据不递归过滤。顶层允许 `model`、`messages`、`tools`、`tool_choice`、`parallel_tool_calls`、`temperature`、`top_p`、`frequency_penalty`、`presence_penalty`、`max_tokens`、`stream`、`stream_options`、`store`、`prompt_cache_retention`、`response_format`、`reasoning_effort`、`reasoning_summary`、`reasoning`、`thinking`、`verbosity`、`enable_thinking` 和 `chat_template_kwargs`；嵌套协议结构也有限制。function 工具的 `strict` 统一设为 `false`，调用方仍须校验参数；输出 JSON Schema 的 `strict` 不受此规则改变。
 
-国内 CLI 2.185.0 和国际 CLI 2.181.0 的主 agent 请求处理器根据内部消息来源生成 `extra_vars.initiator` 和 `extra_vars.interactionType`，不是信任客户端传入的值。本插件没有官方内部来源标记：末条为 user 时按普通直接用户请求生成 `{"initiator":"user","interactionType":"prompt"}`；末条为 tool 或 assistant 时不生成，且绝不透传客户端 `extra_vars`。`cache_retention` 由插件按两区默认值生成 `long`，不接受客户端覆盖，与 `prompt_cache_retention` 独立。这不能区分官方内部附加 user 消息或子 agent，因而不是全部官方场景的等价实现。产品网关请求若含字符串形式的 `reasoning_effort` 或 `reasoning.effort`，官方源码在缺省 summary 时补 `reasoning_summary: "auto"`；插件遵循该分支，但不把目录中的推理能力误认为官方 always-thinking 状态。以上为特定 bundle 的静态代码依据，不证明此差异是 Intl 400 的根因。
+两区 CLI 2.185.0 的主 agent 请求处理器根据内部消息来源生成 `extra_vars.initiator` 和 `extra_vars.interactionType`，不是信任客户端传入的值。本插件没有官方内部来源标记：末条为 user 时按普通直接用户请求生成 `{"initiator":"user","interactionType":"prompt"}`；末条为 tool 或 assistant 时不生成，且绝不透传客户端 `extra_vars`。`cache_retention` 由插件按两区默认值生成 `long`，不接受客户端覆盖，与 `prompt_cache_retention` 独立。这不能区分官方内部附加 user 消息或子 agent，因而不是全部官方场景的等价实现。产品网关请求若含字符串形式的 `reasoning_effort` 或 `reasoning.effort`，官方源码在缺省 summary 时补 `reasoning_summary: "auto"`；插件遵循该分支，但不把目录中的推理能力误认为官方 always-thinking 状态。以上为特定 bundle 的静态代码依据，不证明此差异是 Intl 400 的根因。
 
-会话和 trace 头只来自插件生成值与可信宿主上下文，不接受客户端伪造；缺少 session 来源时不伪造关联。设备令牌没有实现，不能把固定身份或静态源码分析等同于完整桌面网络指纹。
+会话和 trace 头只来自插件生成值与可信宿主上下文，不接受客户端伪造。`trajectory_epoch` 缺省或为 0 时沿用 `session_affinity`，正整数时改用 `execution_session_id`，均映射后写入 `X-Conversation-ID` 和 `baggage`；缺少所需来源时不伪造关联。设备令牌没有实现，不能把固定身份或静态源码分析等同于完整桌面网络指纹。
 
 官方 bundle 的模型客户端默认超时为 1200 秒，可由正整数 `CODEBUDDY_FIRST_TOKEN_TIMEOUT_MS` 覆盖；这与 HTTP `X-Stainless-Timeout` 是两件事：内嵌 SDK 仅在调用级选项显式提供有效 timeout 时生成该头，不能从客户端默认值推断固定请求头。两区现有冷连接采集未观察到该头，也不代表所有调用均不会发送。
 
 ## 官方来源与证据边界
+
+2026-12-26 [两区 5.13 隔离实测](research/workbuddy-5.13.md)：国际版主推理头序已与国内版一致。四份 Windows 主推理夹具均为本轮独立冷连接，TLS shape 仍为 revision 1。
+
+### 历史记录
 
 - 腾讯云的 [WorkBuddy 产品页](https://cloud.tencent.com/act/pro/workbuddy) 将 WorkBuddy 描述为办公 AI Agent，并将 WorkBuddy 与 CodeBuddy 分别列为支持的工具；本插件目标是 **WorkBuddy 桌面客户端**，不是 CodeBuddy CLI。
 - 官方 [WorkBuddy 历史版本下载](https://www.workbuddy.cn/docs/workbuddy/Download-History) 列出 Windows x64、macOS Apple 芯片及 Intel 安装包；其文件名后缀是发行标识，不应当作校验和。

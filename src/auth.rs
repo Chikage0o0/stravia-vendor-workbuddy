@@ -363,11 +363,9 @@ pub(crate) fn inference_headers(
         ("X-Agent-Purpose".to_owned(), "conversation".to_owned()),
         ("X-Agent-Intent".to_owned(), "craft".to_owned()),
         ("X-Agent-Type".to_owned(), "main".to_owned()),
+        ("X-Agent-Core".to_owned(), "agent-cli".to_owned()),
+        ("X-Feature-Module".to_owned(), String::new()),
     ]);
-    if region == Region::Cn {
-        headers.push(("X-Agent-Core".into(), "agent-cli".into()));
-        headers.push(("X-Feature-Module".into(), String::new()));
-    }
     if let Some(userinfo) = userinfo {
         headers.push(("X-Userinfo".to_owned(), userinfo));
     }

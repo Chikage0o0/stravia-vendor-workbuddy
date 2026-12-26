@@ -65,15 +65,15 @@ impl Region {
 
     pub(crate) fn version(self) -> &'static str {
         match self {
-            Self::Cn => "5.13.1",
-            Self::Intl => "5.12.5",
+            Self::Cn => "5.13.2",
+            Self::Intl => "5.13.4",
         }
     }
 
     pub(crate) fn user_agent(self) -> &'static str {
         match self {
-            Self::Cn => "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0",
-            Self::Intl => "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0",
+            Self::Cn => "WorkBuddy/5.13.2 WorkBuddy/5.13.2 CLI/2.185.0",
+            Self::Intl => "WorkBuddy/5.13.4 workbuddy-ai/5.13.4 CLI/2.185.0",
         }
     }
 }

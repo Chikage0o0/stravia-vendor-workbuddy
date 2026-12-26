@@ -798,7 +798,7 @@ async fn inference_whitelist_preserves_user_payload_contract() {
                 .any(|field| field.name.eq_ignore_ascii_case("x-domain")
                     && field.bytes == domain.as_bytes())
         );
-        let version = if region == "cn" { "5.13.1" } else { "5.12.5" };
+        let version = if region == "cn" { "5.13.2" } else { "5.13.4" };
         assert_eq!(request_header(chat, "x-ide-version"), Some(version));
         assert_eq!(request_header(chat, "accept"), Some("application/json"));
         assert_eq!(request_header(chat, "x-ide-type"), Some("WorkBuddy"));
@@ -806,20 +806,18 @@ async fn inference_whitelist_preserves_user_payload_contract() {
         let user_agent = request_header(chat, "user-agent").unwrap();
         assert!(user_agent.starts_with(&format!("WorkBuddy/{version} ")));
         if region == "cn" {
-            assert_eq!(user_agent, "WorkBuddy/5.13.1 WorkBuddy/5.13.1 CLI/2.185.0");
+            assert_eq!(user_agent, "WorkBuddy/5.13.2 WorkBuddy/5.13.2 CLI/2.185.0");
         } else {
             assert_eq!(
                 user_agent,
-                "WorkBuddy/5.12.5 workbuddy-ai/5.12.5 CLI/2.181.0"
+                "WorkBuddy/5.13.4 workbuddy-ai/5.13.4 CLI/2.185.0"
             );
         }
+        assert_eq!(request_header(chat, "x-agent-core"), Some("agent-cli"));
+        assert_eq!(request_header(chat, "x-feature-module"), Some(""));
         let fixture = if region == "cn" {
-            assert_eq!(request_header(chat, "x-agent-core"), Some("agent-cli"));
-            assert_eq!(request_header(chat, "x-feature-module"), Some(""));
             include_str!("fixtures/workbuddy-windows-main.json")
         } else {
-            assert_eq!(request_header(chat, "x-agent-core"), None);
-            assert_eq!(request_header(chat, "x-feature-module"), None);
             include_str!("fixtures/workbuddy-windows-intl-main.json")
         };
         let capture: Value = serde_json::from_str(fixture).unwrap();
@@ -2401,6 +2399,28 @@ async fn request_context_survives_retry_and_separates_model_calls() {
     .await
     .unwrap();
 
+    let mut branch = provider.clone();
+    branch
+        .operation_metadata
+        .insert("trajectory_epoch".into(), json!(1));
+    branch.operation_metadata.insert(
+        "execution_session_id".into(),
+        json!("00000000-0000-4000-8000-000000000001"),
+    );
+    local.reply(Reply::stream(&completion_stream("hy3", "branch")));
+    run(
+        &reloaded_runtime,
+        &reloaded_plugin,
+        "cn",
+        OperationInput::Infer {
+            provider: branch,
+            request: request(),
+        },
+        local.scope(),
+    )
+    .await
+    .unwrap();
+
     provider
         .operation_metadata
         .insert("session_affinity".into(), json!("another-host-session"));
@@ -2420,7 +2440,7 @@ async fn request_context_survives_retry_and_separates_model_calls() {
 
     assert_eq!(
         requested_models(&local),
-        ["hy3", "hy3-x", "hy3", "hy3", "hy3", "hy3"]
+        ["hy3", "hy3-x", "hy3", "hy3", "hy3", "hy3", "hy3"]
     );
     let requests = local.requests.lock();
     let first = &requests[0];
@@ -2428,14 +2448,27 @@ async fn request_context_survives_retry_and_separates_model_calls() {
     let child = &requests[2];
     let next = &requests[3];
     let reloaded = &requests[4];
-    let new_session = &requests[5];
+    let branch = &requests[5];
+    let new_session = &requests[6];
+    assert_eq!(
+        request_header(branch, "x-conversation-id"),
+        Some("66c70107-39e6-775b-bcae-9313ccda97e1")
+    );
     assert_eq!(
         application_request_body(first)["messages"],
         application_request_body(retry)["messages"]
     );
     for wire in requests.iter() {
         assert_chat_compression(wire, true);
-        assert_eq!(request_header(wire, "x-conversation-id").unwrap().len(), 36);
+        let session = request_header(wire, "x-conversation-id").unwrap();
+        assert_eq!(session.len(), 36);
+        assert_eq!(
+            request_header(wire, "baggage").unwrap(),
+            format!(
+                "codebuddy.session_id={session},codebuddy.conversation_request_id={}",
+                request_header(wire, "x-conversation-request-id").unwrap()
+            )
+        );
         for name in [
             "x-root-request-id",
             "x-conversation-request-id",
