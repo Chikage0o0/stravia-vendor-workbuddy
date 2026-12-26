@@ -561,6 +561,12 @@ async fn chat_initiator_tracks_user_turn_without_trusting_client_metadata() {
     let transform = ProtocolTransform::global()
         .bind(endpoint, endpoint)
         .unwrap();
+    provider.operation_metadata.insert(
+        "session_affinity".into(),
+        json!("0123456789abcdef".repeat(4)),
+    );
+    let mut session = None;
+    let mut request_ids = std::collections::HashSet::new();
     for (messages, expected_initiator) in [
         (
             json!([
@@ -572,11 +578,23 @@ async fn chat_initiator_tracks_user_turn_without_trusting_client_metadata() {
         (
             json!([
                 {"role":"system","content":"synthetic system"},
+                {"role":"user","content":"Reply with a short greeting."},
+                {"role":"assistant","content":"Hello!"},
                 {"role":"user","content":"Use the tool."},
                 {"role":"assistant","content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"lookup","arguments":"{}"}}]},
                 {"role":"tool","tool_call_id":"call_1","content":"synthetic result"}
             ]),
             None,
+        ),
+        // 宿主保留第一轮、替换第二轮，旧工具调用和结果不能随会话回流。
+        (
+            json!([
+                {"role":"system","content":"synthetic system"},
+                {"role":"user","content":"Reply with a short greeting."},
+                {"role":"assistant","content":"Hello!"},
+                {"role":"user","content":"Say goodbye instead."}
+            ]),
+            Some("user"),
         ),
     ] {
         let input = transform
@@ -606,6 +624,21 @@ async fn chat_initiator_tracks_user_turn_without_trusting_client_metadata() {
         let requests = local.requests.lock();
         let chat = requests.last().unwrap();
         let body = application_request_body(chat);
+        let conversation = request_header(chat, "x-conversation-id").unwrap();
+        assert_eq!(
+            session.get_or_insert_with(|| conversation.to_owned()),
+            conversation
+        );
+        assert!(
+            request_header(chat, "baggage")
+                .unwrap()
+                .split(',')
+                .any(|entry| entry.strip_prefix("codebuddy.session_id=") == Some(conversation))
+        );
+        assert!(request_ids.insert(request_header(chat, "x-request-id").unwrap().to_owned()));
+        if expected_initiator.is_some() {
+            assert_eq!(body["messages"], messages);
+        }
         assert_eq!(body["reasoning_summary"], "auto");
         match expected_initiator {
             Some(initiator) => assert_eq!(

@@ -1,0 +1,38 @@
+{
+  "source_fixtures": ["workbuddy-windows-main.json", "workbuddy-windows-intl-main.json"],
+  "boundary": "Packaged CLI 2.185.0, Wine 11.0, synthetic loopback TLS. Same observations in both regions. Main requests with tools only. Labels local to each run, not raw values.",
+  "aliases": {
+    "session": ["X-Conversation-ID", "baggage:codebuddy.session_id"],
+    "request": ["X-Request-ID", "X-Conversation-Message-ID"],
+    "turn": ["X-Conversation-Request-ID", "X-Root-Request-ID"],
+    "trace": ["X-Trace-ID", "X-B3-TraceId", "traceparent.trace_id"],
+    "baggage_turn": "baggage:codebuddy.conversation_request_id"
+  },
+  "messages": {
+    "S": "system",
+    "U1": "user: first prompt",
+    "A1": "assistant: first answer + reasoning",
+    "U2": "user: second prompt",
+    "C": "assistant: Write tool_calls + reasoning",
+    "T": "tool: tool_call_id",
+    "A2": "assistant: second answer + reasoning",
+    "U3": "user: replacement prompt"
+  },
+  "reasoning": {"sse_field": "reasoning_content", "history_field": "reasoning", "history_reasoning_content_present": false},
+  "columns": ["step", "session", "request", "turn", "trace", "baggage_turn", "messages"],
+  "stream_json": [
+    ["first", "s1", "r1", "a", "t1", "a", ["S", "U1"]],
+    ["second", "s1", "r2", "b", "t2", "a", ["S", "U1", "A1", "U2"]],
+    ["tool_result", "s1", "r3", "b", "t2", "a", ["S", "U1", "A1", "U2", "C", "T"]],
+    ["rewind CodeAndConversation at U2 then resend", "s1", "r4", "c", "t3", "b", ["S", "U3"]]
+  ],
+  "rewind": {"canRewind": true, "historyRewound": true, "insertions": 0, "deletions": 1, "file_exists_before": true, "file_exists_after": false},
+  "print_separate_processes": [
+    ["first", "s1", "r1", "a", "t1", "a", ["S", "U1"]],
+    ["continue", "s1", "r2", "b", "t2", "b", ["S", "U1", "A1", "U2"]],
+    ["tool_result", "s1", "r3", "b", "t2", "b", ["S", "U1", "A1", "U2", "C", "T"]],
+    ["resume s1 + fork", "s2", "r4", "c", "t3", "c", ["S", "U1", "A1", "U2", "C", "T", "A2", "U3"]],
+    ["resume s1 at A1 + fork", "s3", "r5", "d", "t4", "d", ["S", "U1", "A1", "U3"]],
+    ["resume s1 at A1", "s1", "r6", "e", "t5", "e", ["S", "U1", "A1", "U3"]]
+  ]
+}
